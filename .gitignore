@@ -3,3 +3,5 @@ dist
 .wrangler
 test-results
 *.log
+worker/assets.gen.ts
+.claude/

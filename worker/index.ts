@@ -1,10 +1,31 @@
 import { ROOM_CODE } from '../shared/protocol';
+import { ASSETS, type Asset } from './assets.gen';
 
 export { Room } from './room';
 
 export interface Env {
   ROOMS: DurableObjectNamespace;
-  ASSETS: Fetcher;
+}
+
+const decoded = new Map<Asset, Uint8Array>();
+
+function serve(asset: Asset): Response {
+  let body: string | Uint8Array = asset.body;
+  if (asset.b64) {
+    let bytes = decoded.get(asset);
+    if (!bytes) {
+      bytes = Uint8Array.from(atob(asset.body), (c) => c.charCodeAt(0));
+      decoded.set(asset, bytes);
+    }
+    body = bytes;
+  }
+  return new Response(body, {
+    headers: {
+      'content-type': asset.type,
+      'cache-control': asset.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 }
 
 export default {
@@ -18,6 +39,9 @@ export default {
       return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(req);
     }
     if (url.pathname === '/api/health') return Response.json({ ok: true });
-    return env.ASSETS.fetch(req);
+    if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+
+    const asset = ASSETS[url.pathname] ?? (url.pathname.includes('.') ? undefined : ASSETS['/index.html']);
+    return asset ? serve(asset) : new Response('Not found', { status: 404 });
   },
 } satisfies ExportedHandler<Env>;

@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "dev:client": "vite",
-    "build": "vite build",
-    "dev": "vite build && wrangler dev",
-    "deploy": "vite build && wrangler deploy",
+    "build": "vite build && node scripts/embed-assets.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json"
+    "typecheck": "node scripts/embed-assets.mjs && tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+    "smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"
