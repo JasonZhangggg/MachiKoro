@@ -3,4 +3,3 @@ dist
 .wrangler
 test-results
 *.log
-.scratch

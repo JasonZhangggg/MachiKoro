@@ -382,7 +382,7 @@ export class Ui {
     toggle(this.root, 'market-open', this.marketOpen);
     toggle(this.marketCoins, 'hidden', !me);
     if (me) setText(this.marketCoins.lastChild as Element, me.coins);
-    setText(this.marketHint, myBuild ? 'Tap a card to build it' : me ? 'You can build after you roll' : 'Spectating');
+    setText(this.marketHint, s.phase.t === 'over' ? 'Game over' : myBuild ? 'Tap a card to build it' : me ? 'You can build after you roll' : 'Spectating');
     for (const [id, el] of this.cards) {
       const why = me ? canBuild(s, me, id) : 'Spectating';
       const owned = me ? (isLandmark(id) ? (me.landmarks[id] ? 1 : 0) : me.buildings[id]) : 0;
