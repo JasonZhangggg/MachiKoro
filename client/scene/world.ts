@@ -1,0 +1,237 @@
+import * as THREE from 'three';
+import { BUILDING_IDS, LANDMARK_IDS, type CardId } from '../../shared/cards';
+import type { Player, PlayerId } from '../../shared/game';
+import { C, Geo, box, cyl, jitter, dodeca, paintByFacing, vcMaterial } from './geo';
+import { RING_RADIUS } from './layout';
+import { addAmbient } from './ambient';
+import { Coins } from './coins';
+import { Dice } from './dice';
+import { Fx } from './fx';
+import { IslandView, type PickInfo } from './island';
+import { Stage } from './stage';
+
+export const SEAT_COLORS = ['#ef7f6a', '#5aa7d6', '#f0b941', '#9b82d4'];
+
+const CAM_EL = 0.6;
+const CAM_AZ_OFFSET = 0.62;
+
+function raftGeometry(): THREE.BufferGeometry {
+  const g = new Geo();
+  const body = new Geo().add(new THREE.CylinderGeometry(3.4, 3.9, 0.9, 16), C.sand, [0, 0.05, 0]).build();
+  paintByFacing(body, C.sand, C.sandSide);
+  g.addGeo(body);
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + 0.3;
+    g.add(jitter(dodeca(0.32 + (i % 3) * 0.08), 0.1, i + 50), i % 2 ? C.stone : '#d7c1a0', [Math.cos(a) * 3.75, 0.25, Math.sin(a) * 3.75], [i, i * 2, 0], [1, 0.7, 1]);
+  }
+  g.add(cyl(1.0, 1.1, 0.12, 10), C.wood, [0, 0.5, 0]);
+  g.add(box(1.1, 0.55, 0.7), C.woodDark, [0, 0.62, 0]);
+  g.add(box(1.16, 0.08, 0.76), C.gold, [0, 0.9, 0]);
+  g.add(new THREE.CylinderGeometry(0.35, 0.35, 1.16, 8, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(0, 1.17, 0), C.woodDark, [0, 0, 0], [0, Math.PI / 2, 0]);
+  g.add(box(0.2, 0.22, 0.06), C.gold, [0, 0.85, 0.36]);
+  for (const [x, z, h] of [[0.75, 0.55, 0.32], [-0.8, 0.45, 0.24], [0.7, -0.6, 0.18]] as const) {
+    for (let k = 0; k < Math.round(h / 0.06); k++) g.add(cyl(0.22, 0.22, 0.06, 10), k % 2 ? C.goldDark : C.gold, [x, 0.56 + k * 0.06, z]);
+  }
+  return g.build();
+}
+
+/** The whole 3D board: islands in a ring around the bank raft, dice, coins and effects. */
+export class World {
+  readonly fx: Fx;
+  readonly dice: Dice;
+  readonly coins: Coins;
+  private islands = new Map<PlayerId, IslandView>();
+  private list: IslandView[] = [];
+  private proxies: THREE.Mesh[] = [];
+  private raycaster = new THREE.Raycaster();
+  private ndc = new THREE.Vector2();
+  private hoverAt: { x: number; y: number } | null = null;
+  private hoverInfo: PickInfo | null = null;
+  private hoverRing: THREE.Mesh;
+  private previewIsland: IslandView | null = null;
+  private focusId: PlayerId | null = null;
+  onHover: (info: PickInfo | null, x: number, y: number) => void = () => {};
+  onTap: (info: PickInfo | null, x: number, y: number) => void = () => {};
+  private showcase: IslandView | null = null;
+
+  constructor(readonly stage: Stage) {
+    addAmbient(stage);
+    this.fx = new Fx(stage);
+    this.dice = new Dice(stage);
+    this.coins = new Coins(stage);
+    const raft = new THREE.Mesh(raftGeometry(), vcMaterial);
+    raft.castShadow = true;
+    raft.receiveShadow = true;
+    stage.scene.add(raft);
+    this.hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }));
+    this.hoverRing.visible = false;
+    stage.scene.add(this.hoverRing);
+
+    stage.rig.hooks = {
+      hover: (x, y) => (this.hoverAt = { x, y }),
+      leave: () => {
+        this.hoverAt = null;
+        this.setHover(null, 0, 0);
+      },
+      tap: (x, y, touch) => {
+        const info = this.pick(x, y);
+        if (touch) this.setHover(info, x, y);
+        this.onTap(info, x, y);
+      },
+    };
+    stage.onFrame((dt, t) => this.update(dt, t));
+  }
+
+
+  island(id: PlayerId) {
+    return this.islands.get(id);
+  }
+
+  /** Home screen: one island full of buildings, slowly orbiting. */
+  showShowcase() {
+    if (this.showcase) return;
+    for (const i of this.list) i.dispose();
+    this.islands.clear();
+    this.list = [];
+    this.proxies = [];
+    const isl = new IslandView(this.stage, this.fx, '__showcase', SEAT_COLORS[0]);
+    isl.place(0, RING_RADIUS, 0, false);
+    const counts: Partial<Record<CardId, number>> = { lighthouse: 1, windmill: 1, market: 1, kelp: 2, bakery: 1, tavern: 1, store: 1, pines: 1, boat: 1, orchard: 1, goats: 2, chowder: 1, fruitstand: 1, workshop: 1 };
+    for (const [id, n] of Object.entries(counts)) isl.setCount(id as CardId, n, false);
+    this.stage.scene.add(isl.root);
+    this.showcase = isl;
+    this.stage.rig.focus(0, 1.2, RING_RADIUS, 0.4, true);
+    this.stage.rig.setElevation(0.5);
+    this.stage.rig.spin = 0.07;
+  }
+
+  hideShowcase() {
+    if (!this.showcase) return;
+    this.showcase.dispose();
+    this.showcase = null;
+    this.stage.rig.spin = 0;
+    this.stage.rig.setElevation(CAM_EL);
+  }
+
+  /** Creates/places/removes islands so there is one per player, with the local player nearest the default view. */
+  syncPlayers(players: Player[], me: PlayerId | null, animate: boolean) {
+    const seen = new Set<PlayerId>();
+    const n = players.length;
+    const meIdx = Math.max(0, players.findIndex((p) => p.id === me));
+    players.forEach((p, i) => {
+      seen.add(p.id);
+      const slot = (i - meIdx + n) % n;
+      const a = (slot / Math.max(n, 1)) * Math.PI * 2;
+      let isl = this.islands.get(p.id);
+      const x = Math.sin(a) * RING_RADIUS, z = Math.cos(a) * RING_RADIUS;
+      if (!isl) {
+        isl = new IslandView(this.stage, this.fx, p.id, SEAT_COLORS[p.seat % SEAT_COLORS.length]);
+        isl.place(x, z, a, false);
+        this.stage.scene.add(isl.root);
+        this.islands.set(p.id, isl);
+        if (animate) isl.rise(i * 120);
+      } else isl.place(x, z, a, animate);
+      this.syncBuildings(p, false);
+    });
+    for (const [id, isl] of this.islands) {
+      if (seen.has(id)) continue;
+      this.islands.delete(id);
+      if (animate) isl.sink(() => isl.dispose());
+      else isl.dispose();
+    }
+    this.list = [...this.islands.values()];
+    this.proxies = this.list.flatMap((i) => i.proxies);
+  }
+
+  syncBuildings(p: Player, animate: boolean) {
+    const isl = this.islands.get(p.id);
+    if (!isl) return;
+    for (const id of BUILDING_IDS) isl.setCount(id, p.buildings[id], animate);
+    for (const id of LANDMARK_IDS) isl.setCount(id, p.landmarks[id] ? 1 : 0, animate);
+  }
+
+  setActive(id: PlayerId | null) {
+    for (const [pid, isl] of this.islands) isl.active = pid === id;
+  }
+
+  focus(id: PlayerId, instant = false) {
+    const isl = this.islands.get(id);
+    if (!isl) return;
+    this.focusId = id;
+    const a = isl.angle;
+    const k = 0.74;
+    this.stage.rig.focus(Math.sin(a) * RING_RADIUS * k, 1.2, Math.cos(a) * RING_RADIUS * k, a + CAM_AZ_OFFSET, instant);
+  }
+
+  get focused() {
+    return this.focusId;
+  }
+
+  preview(me: PlayerId | null, card: CardId | null) {
+    this.previewIsland?.preview(null);
+    this.previewIsland = null;
+    if (!me || !card) return;
+    const isl = this.islands.get(me);
+    if (!isl) return;
+    isl.preview(card);
+    this.previewIsland = isl;
+  }
+
+  bankPos(out: THREE.Vector3) {
+    return out.set(0, 1.3, 0);
+  }
+
+  /** Where the roller's dice come to rest on the raft: on the roller's side so their camera sees them. */
+  diceSpots(roller: PlayerId, count: number): THREE.Vector3[] {
+    const isl = this.islands.get(roller);
+    const a = isl ? isl.angle : 0;
+    const dx = Math.sin(a), dz = Math.cos(a);
+    const cx = dx * 1.9, cz = dz * 1.9;
+    const px = Math.cos(a), pz = -Math.sin(a);
+    if (count === 1) return [new THREE.Vector3(cx, 0, cz)];
+    return [new THREE.Vector3(cx - px * 0.8, 0, cz - pz * 0.8), new THREE.Vector3(cx + px * 0.8, 0, cz + pz * 0.8)];
+  }
+
+  diceFrom(roller: PlayerId): THREE.Vector3 {
+    const isl = this.islands.get(roller);
+    const a = isl ? isl.angle : 0;
+    return new THREE.Vector3(Math.sin(a) * (RING_RADIUS - 6), 3.2, Math.cos(a) * (RING_RADIUS - 6));
+  }
+
+  pick(x: number, y: number): PickInfo | null {
+    if (!this.proxies.length) return null;
+    const c = this.stage.canvas.getBoundingClientRect();
+    this.ndc.set(((x - c.left) / c.width) * 2 - 1, -((y - c.top) / c.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.stage.camera);
+    const hits = this.raycaster.intersectObjects(this.proxies, false);
+    for (const h of hits) {
+      const info = h.object.userData.pick as PickInfo;
+      if (info.island.count(info.card) > 0 || LANDMARK_IDS.includes(info.card as never)) return info;
+    }
+    return null;
+  }
+
+  private setHover(info: PickInfo | null, x: number, y: number) {
+    const same = info?.island === this.hoverInfo?.island && info?.card === this.hoverInfo?.card;
+    this.hoverInfo = info;
+    if (info) {
+      info.island.lotWorld(info.card, this.hoverRing.position);
+      this.hoverRing.position.y += 0.05;
+      const r = 1.05 * (LANDMARK_IDS.includes(info.card as never) ? 1.1 : 0.9);
+      this.hoverRing.scale.setScalar(r);
+      this.hoverRing.visible = true;
+    } else this.hoverRing.visible = false;
+    if (!same || info) this.onHover(info, x, y);
+  }
+
+  private update(dt: number, t: number) {
+    if (this.hoverAt) {
+      const { x, y } = this.hoverAt;
+      this.hoverAt = null;
+      this.setHover(this.pick(x, y), x, y);
+    }
+    if (this.hoverRing.visible) (this.hoverRing.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 7) * 0.3;
+    for (let i = 0; i < this.list.length; i++) this.list[i].update(dt, t);
+    this.showcase?.update(dt, t);
+  }
+}
