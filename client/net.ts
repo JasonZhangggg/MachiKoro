@@ -72,6 +72,8 @@ export class Connection {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/ws/${this.code}`);
     this.ws = ws;
+    // The room broadcasts to every accepted socket, so updates can arrive before our welcome; the welcome state supersedes them.
+    let welcomed = false;
     ws.onopen = () => {
       this.attempts = 0;
       this.send({ t: 'hello', name: this.name, token: this.token });
@@ -88,11 +90,12 @@ export class Connection {
       }
       switch (m.t) {
         case 'welcome':
+          welcomed = true;
           this.setStatus('open');
           this.h.welcome(m.you, m.state);
           break;
         case 'update':
-          this.h.update(m.state, m.events, m.actor);
+          if (welcomed) this.h.update(m.state, m.events, m.actor);
           break;
         case 'reject':
           this.h.reject(m.nonce, m.error);

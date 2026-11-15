@@ -151,4 +151,15 @@ export function jitter(g: THREE.BufferGeometry, amount: number, seed: number): T
   return g;
 }
 
+/** Receives shadows on the sea; only placed as discs around land, where shadows can actually fall. */
+export const seaShadowMaterial = new THREE.ShadowMaterial({ color: '#2f7d70', opacity: 0.28, depthWrite: false });
+
+export function seaShadowDisc(radius: number): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(radius, 32).rotateX(-Math.PI / 2), seaShadowMaterial);
+  m.position.y = 0.03;
+  m.receiveShadow = true;
+  m.renderOrder = 1;
+  return m;
+}
+
 export const vcMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });

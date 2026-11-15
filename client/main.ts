@@ -119,6 +119,9 @@ window.__hl = {
   get view() {
     return game?.view ?? null;
   },
+  get diceBusy() {
+    return world.dice.busy;
+  },
   get frames() {
     return stage.frames;
   },

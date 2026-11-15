@@ -44,7 +44,7 @@ export class CameraRig {
   setViewport(w: number, h: number) {
     this.vw = w;
     this.vh = h;
-    this.baseDist = Math.max(54, 36 / (w / h));
+    this.baseDist = Math.max(43, 32 / (w / h));
   }
 
   /** Shifts the projection centre (in px) so the focus stays centred in the area not covered by UI panels. */

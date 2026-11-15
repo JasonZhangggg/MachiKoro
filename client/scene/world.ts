@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUILDING_IDS, LANDMARK_IDS, type CardId } from '../../shared/cards';
 import type { Player, PlayerId } from '../../shared/game';
-import { C, Geo, box, cyl, jitter, dodeca, paintByFacing, vcMaterial } from './geo';
+import { C, Geo, box, cyl, jitter, dodeca, paintByFacing, seaShadowDisc, vcMaterial } from './geo';
 import { RING_RADIUS } from './layout';
 import { addAmbient } from './ambient';
 import { Coins } from './coins';
@@ -62,7 +62,7 @@ export class World {
     const raft = new THREE.Mesh(raftGeometry(), vcMaterial);
     raft.castShadow = true;
     raft.receiveShadow = true;
-    stage.scene.add(raft);
+    stage.scene.add(raft, seaShadowDisc(6.5));
     this.hoverRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }));
     this.hoverRing.visible = false;
     stage.scene.add(this.hoverRing);
@@ -159,7 +159,7 @@ export class World {
     if (!isl) return;
     this.focusId = id;
     const a = isl.angle;
-    const k = 0.74;
+    const k = 0.8;
     this.stage.rig.focus(Math.sin(a) * RING_RADIUS * k, 1.2, Math.cos(a) * RING_RADIUS * k, a + CAM_AZ_OFFSET, instant);
   }
 

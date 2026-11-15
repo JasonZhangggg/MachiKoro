@@ -348,7 +348,7 @@ button.chip:active { transform: scale(0.95); }
 .toast.big, .toast.turn { font-size: 17px; padding: 10px 18px; }
 .toast.turn { background: var(--coral); color: #fff; }
 .toast.out { animation: toastout 200ms ease-in forwards; }
-.log { position: absolute; left: calc(12px + var(--sal)); bottom: calc(14px + var(--sab)); width: 250px; max-height: 150px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to top, #000 60%, transparent); -webkit-mask-image: linear-gradient(to top, #000 60%, transparent); }
+.log { position: absolute; left: calc(12px + var(--sal)); bottom: calc(100px + var(--sab)); width: 250px; max-height: 150px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to top, #000 60%, transparent); -webkit-mask-image: linear-gradient(to top, #000 60%, transparent); }
 .log li { font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--paper) 70%, transparent); padding: 3px 8px; border-radius: 8px; width: fit-content; animation: toastin 200ms var(--ease) both; }
 .tooltip { position: fixed; left: 0; top: 0; width: 220px; pointer-events: none !important; opacity: 0; transition: opacity 120ms; z-index: 5; border-radius: 14px; background: #fff; box-shadow: var(--shadow); overflow: hidden; }
 .tooltip.show { opacity: 1; }
@@ -415,6 +415,8 @@ button.chip:active { transform: scale(0.95); }
   .market-head { padding-top: 16px; position: relative; }
   .market-head .grip { display: block; position: absolute; top: 6px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line); }
   .market-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .thumb { height: 46px; }
+  .face .blurb { min-height: 0; }
   .chip.net .net-text { display: none; }
   .chip.net { padding: 0 12px; }
 }

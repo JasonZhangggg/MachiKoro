@@ -64,6 +64,10 @@ export class Tweens {
     return tw;
   }
 
+  get active() {
+    return this.list.length > 0;
+  }
+
   wait(ms: number): Promise<void> {
     return new Promise((r) => this.add(ms, null, r));
   }

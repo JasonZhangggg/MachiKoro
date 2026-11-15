@@ -26,18 +26,20 @@ export class Stage {
   private windowFrames = 0;
   private calm = 0;
   frames = 0;
+  private shadowFrames = 2;
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
 
     const bg = new THREE.Color(C.bg);
     this.scene.background = bg;
-    this.scene.fog = new THREE.Fog(bg, 70, 150);
+    this.scene.fog = new THREE.Fog(bg, 95, 210);
 
     const hemi = new THREE.HemisphereLight('#fffaf0', '#9fc9bd', 1.75);
     this.scene.add(hemi);
@@ -62,6 +64,11 @@ export class Stage {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => (document.hidden ? this.stop() : this.start()));
+  }
+
+  /** Shadows are only re-rendered while something that casts them moves. */
+  invalidateShadows() {
+    this.shadowFrames = 2;
   }
 
   onFrame(fn: Updater) {
@@ -103,6 +110,11 @@ export class Stage {
     const u = this.updaters;
     for (let i = 0; i < u.length; i++) u[i](dt, this.time);
     this.rig.update(dt);
+    if (this.tweens.active) this.shadowFrames = 2;
+    if (this.shadowFrames > 0) {
+      this.shadowFrames--;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     this.renderer.render(this.scene, this.camera);
   };
 

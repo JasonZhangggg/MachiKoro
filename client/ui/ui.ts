@@ -41,6 +41,7 @@ interface CardEls {
   owned: HTMLElement;
 }
 
+const COARSE = window.matchMedia('(pointer: coarse)').matches;
 const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
 
 export class Ui {
@@ -348,7 +349,7 @@ export class Ui {
       status = 'Collecting income…';
     } else if (ph.t === 'roll') {
       status = 'Your turn — roll!';
-      sub = two ? 'Space rolls 2 dice · Shift+Space rolls 1' : 'Press Space to roll';
+      sub = COARSE ? (two ? 'Two dice reach the big buildings' : 'Tap Roll to throw the die') : two ? 'Space rolls 2 dice · Shift+Space rolls 1' : 'Press Space to roll';
     } else if (ph.t === 'confirm') {
       status = `You rolled ${ph.dice.reduce((a, b) => a + b, 0)} — keep it?`;
       sub = 'Observatory: one reroll per turn (K keep · R reroll)';

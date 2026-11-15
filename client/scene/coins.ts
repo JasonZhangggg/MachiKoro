@@ -38,7 +38,7 @@ export class Coins {
   private next = 0;
   private live = 0;
 
-  constructor(stage: Stage) {
+  constructor(private stage: Stage) {
     const g = new Geo();
     g.add(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 10), C.gold);
     g.add(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 6), C.goldDark);
@@ -93,6 +93,7 @@ export class Coins {
 
   private update(dt: number) {
     if (this.live === 0) return;
+    this.stage.invalidateShadows();
     for (let i = 0; i < CAP; i++) {
       if (!this.active[i]) continue;
       if (this.delay[i] > 0) {

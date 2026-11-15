@@ -258,6 +258,7 @@ export class GameController {
         if (gen !== this.gen) return;
         this.queue.shift();
         this.world.coins.flush();
+        if (b.actor !== null && b.actor === this.me && this.pending?.kind !== 'build') this.pending = null;
         this.snap(b.state, false);
       }
     } finally {

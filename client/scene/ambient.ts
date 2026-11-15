@@ -18,11 +18,6 @@ export function addAmbient(stage: Stage) {
   water.position.y = -0.02;
   water.renderOrder = -2;
   scene.add(water);
-  const shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(70, 70).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#2f7d70', opacity: 0.28, depthWrite: false }));
-  shadowCatcher.position.y = 0.03;
-  shadowCatcher.receiveShadow = true;
-  shadowCatcher.renderOrder = 1;
-  scene.add(shadowCatcher);
 
   const N = 70;
   const sparkle = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.5, 0.12).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#e8fbf5', transparent: true, opacity: 0.85, depthWrite: false }), N);

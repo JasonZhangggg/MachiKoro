@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUILDING_IDS, LANDMARK_IDS, isLandmark, type CardId } from '../../shared/cards';
 import { REDUCED_MOTION, easeInOutCubic, mulberry32, pop, springOut } from '../anim';
-import { C, Geo, box, cyl, dodeca, jitter, paintByFacing, vcMaterial } from './geo';
+import { C, Geo, box, cyl, dodeca, jitter, paintByFacing, seaShadowDisc, vcMaterial } from './geo';
 import { COPY_LAYOUT, DECOR_PINES, DOCK, ISLAND_TOP, LOTS, type Lot } from './layout';
 import { model, pine } from './models';
 import type { Fx } from './fx';
@@ -67,10 +67,21 @@ function islandBase(): THREE.BufferGeometry {
 }
 
 const WAVE = new THREE.Color('#e9fbf5');
+const gemGeo = new THREE.OctahedronGeometry(0.36, 0).scale(1, 1.5, 1);
+let seaShadowGeo: THREE.BufferGeometry | null = null;
+function seaShadow() {
+  const m = seaShadowDisc(10.5);
+  if (seaShadowGeo) {
+    m.geometry.dispose();
+    m.geometry = seaShadowGeo;
+  } else seaShadowGeo = m.geometry;
+  return m;
+}
 const shallowGeo = new THREE.CircleGeometry(9.2, 36).rotateX(-Math.PI / 2);
 const waveGeo = new THREE.RingGeometry(0.965, 1, 56).rotateX(-Math.PI / 2);
+const lotRingGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2);
 const blueprintMat = new THREE.MeshLambertMaterial({ color: '#eef8ff', transparent: true, opacity: 0.32, depthWrite: false });
-const ghostMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false, emissive: '#bfe9ff', emissiveIntensity: 0.35 });
+const ghostMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false, emissive: '#d8f4ff', emissiveIntensity: 0.55 });
 const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
 const proxyMat = new THREE.MeshBasicMaterial();
 const proxyGeos = new Map<string, THREE.BufferGeometry>();
@@ -155,6 +166,7 @@ export class IslandView {
   private moveTw: ReturnType<Stage['tweens']['add']> | null = null;
   angle = 0;
   private flag: THREE.Mesh;
+  private gem: THREE.Mesh;
   private ghostY = 0;
 
   constructor(private stage: Stage, private fx: Fx, readonly playerId: string, seatColor: string) {
@@ -169,7 +181,7 @@ export class IslandView {
     const shallow = new THREE.Mesh(shallowGeo, this.shallowMat);
     shallow.position.y = 0.01;
     shallow.renderOrder = -1;
-    this.root.add(shallow);
+    this.root.add(shallow, seaShadow());
     for (let i = 0; i < 2; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: '#e9fbf5', transparent: true, opacity: 0, depthWrite: false });
       const mesh = new THREE.Mesh(waveGeo, mat);
@@ -187,10 +199,16 @@ export class IslandView {
 
     for (const id of ALL_CARDS) this.makeLot(id);
 
+    this.gem = new THREE.Mesh(gemGeo, new THREE.MeshLambertMaterial({ color: seatColor, emissive: seatColor, emissiveIntensity: 0.35, flatShading: true }));
+    this.gem.position.set(DOCK.x + 0.42, 3.1, DOCK.z1 - 0.1);
+    this.gem.scale.setScalar(0);
+    this.gem.castShadow = true;
+    this.body.add(this.gem);
+
     this.ghost = new THREE.Mesh(undefined, ghostMat);
     this.ghost.visible = false;
     this.body.add(this.ghost);
-    this.ghostRing = new THREE.Mesh(waveGeo, new THREE.MeshBasicMaterial({ color: seatColor, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.ghostRing = new THREE.Mesh(lotRingGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
     this.ghostRing.visible = false;
     this.body.add(this.ghostRing);
   }
@@ -229,6 +247,7 @@ export class IslandView {
   setCount(card: CardId, n: number, animate: boolean) {
     const L = this.lots.get(card)!;
     if (L.count === n) return;
+    this.stage.invalidateShadows();
     const prev = L.count;
     L.count = n;
     const m = model(card);
@@ -315,7 +334,6 @@ export class IslandView {
       if (n > 0 && !L.spinner) {
         const sp = m.spinner;
         const obj = new THREE.Mesh(sp.geo, sp.kind === 'beam' ? beamMat : vcMaterial);
-        obj.castShadow = sp.kind === 'solid';
         obj.position.set(...sp.pos);
         L.copies[0].mesh.add(obj);
         L.spinner = obj;
@@ -385,6 +403,7 @@ export class IslandView {
 
   place(x: number, z: number, angle: number, animate: boolean) {
     this.angle = angle;
+    this.stage.invalidateShadows();
     if (this.moveTw) this.stage.tweens.cancel(this.moveTw);
     const r = this.root;
     if (!animate) {
@@ -422,7 +441,13 @@ export class IslandView {
 
   update(dt: number, time: number) {
     const target = this.active ? 1 : 0;
-    this.activeAmt += (target - this.activeAmt) * Math.min(1, dt * 4);
+    const prevAmt = this.activeAmt;
+    this.activeAmt += (target - this.activeAmt) * Math.min(1, dt * 5);
+    if (this.activeAmt > 0.002 || prevAmt > 0.002) {
+      this.gem.scale.setScalar(springOut(this.activeAmt, 0.4));
+      this.gem.rotation.y = time * 1.6;
+      this.gem.position.y = 3.1 + Math.sin(time * 2.4) * 0.18;
+    }
     for (let i = 0; i < this.waves.length; i++) {
       const w = this.waves[i];
       const t = (time * 0.28 + w.phase) % 1;
@@ -453,6 +478,7 @@ export class IslandView {
     for (const w of this.waves) w.mat.dispose();
     this.shallowMat.dispose();
     (this.ghostRing.material as THREE.Material).dispose();
+    (this.gem.material as THREE.Material).dispose();
     this.flag.geometry.dispose();
   }
 }

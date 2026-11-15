@@ -157,6 +157,7 @@ export class Dice {
 
   /** Puts dice straight onto values with no animation (fast-forward / rejoin). */
   place(values: number[] | null, spots: THREE.Vector3[]) {
+    this.stage.invalidateShadows();
     this.pending = null;
     this.settled?.();
     this.settled = null;
@@ -232,6 +233,7 @@ export class Dice {
         }
       }
     }
+    if (flying + tumbling + settling > 0) this.stage.invalidateShadows();
     if (flying === 0 && tumbling > 0) {
       if (this.onLand) {
         this.onLand();
