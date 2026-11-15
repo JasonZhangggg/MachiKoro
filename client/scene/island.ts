@@ -50,8 +50,6 @@ function islandBase(): THREE.BufferGeometry {
     const sz = 0.28 + rnd() * 0.3;
     g.add(jitter(dodeca(sz), sz * 0.3, Math.floor(a * 100)), rnd() > 0.5 ? C.stone : '#d7c1a0', [Math.cos(a) * r, 0.1 + rnd() * 0.25, Math.sin(a) * r], [rnd(), rnd(), rnd()], [1, 0.75, 1]);
   }
-  g.add(jitter(box(1.3, 0.9, 1.0), 0.18, 9), C.sandSide, [-5.0, ISLAND_TOP - 0.3, -3.9], [0, 0.6, 0]);
-  g.add(jitter(box(0.9, 0.6, 0.8), 0.14, 10), '#e3b98a', [-5.1, ISLAND_TOP + 0.35, -3.9], [0, 0.4, 0]);
 
   for (const pnt of DECOR_PINES) pine(g, pnt.x, pnt.z, pnt.h / 1.4, rnd() > 0.5 ? C.pine : C.pine2);
 
@@ -82,7 +80,7 @@ const waveGeo = new THREE.RingGeometry(0.965, 1, 56).rotateX(-Math.PI / 2);
 const lotRingGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2);
 const blueprintMat = new THREE.MeshLambertMaterial({ color: '#eef8ff', transparent: true, opacity: 0.32, depthWrite: false });
 const ghostMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false, emissive: '#d8f4ff', emissiveIntensity: 0.55 });
-const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3b0', transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const beamMat = new THREE.MeshBasicMaterial({ color: '#fff4c2', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false });
 const proxyMat = new THREE.MeshBasicMaterial();
 const proxyGeos = new Map<string, THREE.BufferGeometry>();
 

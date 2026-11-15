@@ -149,6 +149,8 @@ try {
   await a.page.locator('[data-act=roll1]').click();
   const probe = await a.page.evaluate(() => window.__probe);
   ok(probe === 'roll:true', `roll click launches the dice in the same event (pending:diceBusy = ${probe})`);
+  await a.page.waitForTimeout(200);
+  await shot(a.page, '03a-dice-in-flight');
   const fpsAnim = await fps(a.page, 5000);
   await shot(a.page, '03-midgame-desktop');
 
@@ -160,6 +162,17 @@ try {
       if (v.current === v.me && v.phase === 'build') {
         await a.page.waitForTimeout(300);
         await shot(a.page, '04-market-open-desktop');
+        const coinsBefore = v.players.find((p) => p.id === v.me).coins;
+        const optimistic = await a.page.evaluate(() => {
+          window.__hl.forceBuild('observatory');
+          const s = window.__hl.view.state;
+          return s.players.find((p) => p.id === window.__hl.view.me).landmarks.observatory;
+        });
+        ok(optimistic === true, 'unaffordable build is shown optimistically before the server answers');
+        const rolledBack = await until(a.page, (x) => x.players.find((p) => p.id === x.me).l === 0 && !x.busy, 10_000, 'rollback');
+        ok(rolledBack.players.find((p) => p.id === v.me).coins === coinsBefore, 'server reject rolls the build back and restores coins');
+        ok(await a.page.isVisible('.toast.error'), 'reject shows an error toast');
+        await shot(a.page, '04b-reject-rollback');
         const buyable = a.page.locator('.card[data-state=buy]');
         if (await buyable.count()) {
           await buyable.first().hover();

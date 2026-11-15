@@ -161,10 +161,11 @@ export class GameController {
     this.send({ t: 'pass' });
   }
 
-  build(card: CardId) {
+  /** `skipCheck` sends the build even if the local rules say no; only the e2e test uses it, to exercise rollback. */
+  build(card: CardId, skipCheck = false) {
     const s = this.shown, me = this.meP;
     if (!s || !me || !this.canAct || s.phase.t !== 'build') return this.nope();
-    const why = canBuild(s, me, card);
+    const why = skipCheck ? null : canBuild(s, me, card);
     if (why) {
       this.ui.toast(why, 'error');
       this.ui.shake(card);

@@ -128,6 +128,9 @@ window.__hl = {
     v.project(stage.camera);
     return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
   },
+  forceBuild(card: CardId) {
+    game?.build(card, true);
+  },
   get diceBusy() {
     return world.dice.busy;
   },
