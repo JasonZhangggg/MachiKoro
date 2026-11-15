@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CardId } from '../../shared/cards';
+import { isLandmark, type CardId } from '../../shared/cards';
 import { mulberry32 } from '../anim';
 import { C, Geo, box, cone, cyl, dodeca, gable, ico, jitter, paintByFacing } from './geo';
 
@@ -57,11 +57,11 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
     const r = mulberry32(11);
     g.add(jitter(dodeca(0.3), 0.08, 3), C.stoneDark, [-0.35, -0.05, -0.25], [0, 0, 0], [1, 0.7, 1]);
     g.add(jitter(dodeca(0.2), 0.06, 4), C.stone, [0.4, -0.04, 0.3], [0, 0, 0], [1, 0.7, 1]);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * PI * 2 + r() * 0.5;
-      const d = 0.15 + r() * 0.5;
-      const h = 0.5 + r() * 0.55;
-      g.add(cone(0.07, h, 4), i % 2 ? C.kelp : C.kelp2, [Math.cos(a) * d, -0.05, Math.sin(a) * d], [(r() - 0.5) * 0.5, r() * PI, (r() - 0.5) * 0.5]);
+    for (let i = 0; i < 13; i++) {
+      const a = (i / 13) * PI * 2 + r() * 0.5;
+      const d = 0.12 + r() * 0.48;
+      const h = 0.7 + r() * 0.7;
+      g.add(cone(0.1, h, 4), i % 2 ? C.kelp : C.kelp2, [Math.cos(a) * d, -0.05, Math.sin(a) * d], [(r() - 0.5) * 0.45, r() * PI, (r() - 0.5) * 0.45]);
     }
     for (let i = 0; i < 4; i++) {
       const a = r() * PI * 2;
@@ -397,10 +397,21 @@ function mergeBeams(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.Buf
 
 const cache = new Map<CardId, ModelDef>();
 
+/** Models are authored to fit 0.9 / 1.1 footprints and scaled up to the lots they occupy. */
+const AUTHORED_SCALE = { building: 1.0 / 0.9, landmark: 1.2 / 1.1 };
+
 export function model(id: CardId): ModelDef {
   let m = cache.get(id);
   if (!m) {
     m = BUILDERS[id]();
+    const k = isLandmark(id) ? AUTHORED_SCALE.landmark : AUTHORED_SCALE.building;
+    m.geo.scale(k, k, k);
+    m.geo.computeBoundingSphere();
+    m.height *= k;
+    if (m.spinner) {
+      m.spinner.geo.scale(k, k, k);
+      m.spinner = { ...m.spinner, pos: [m.spinner.pos[0] * k, m.spinner.pos[1] * k, m.spinner.pos[2] * k] };
+    }
     cache.set(id, m);
   }
   return m;

@@ -13,14 +13,14 @@ export interface Lot {
   water?: true;
 }
 
-const B = 0.9;
-const L = 1.1;
+const B = 1.0;
+const L = 1.2;
 
 export const LOTS: Record<CardId, Lot> = {
-  lighthouse: { x: -3.4, z: -3.6, r: L },
-  market: { x: -1.15, z: -4.3, r: L },
-  windmill: { x: 1.15, z: -4.3, r: L },
-  observatory: { x: 3.4, z: -3.6, r: L },
+  lighthouse: { x: -3.5, z: -3.6, r: L },
+  market: { x: -1.2, z: -4.5, r: L },
+  windmill: { x: 1.2, z: -4.5, r: L },
+  observatory: { x: 3.5, z: -3.6, r: L },
 
   pines: { x: -4.2, z: -1.4, r: B },
   quarry: { x: -2.1, z: -1.4, r: B },
@@ -39,7 +39,7 @@ export const LOTS: Record<CardId, Lot> = {
   store: { x: 1.8, z: 2.95, r: B },
 
   kelp: { x: -5.6, z: 5.6, r: B, water: true },
-  boat: { x: 4.6, z: 6.2, r: B, water: true },
+  boat: { x: 4.75, z: 6.3, r: B, water: true },
 };
 
 /** Decorative scenery that must stay clear of every lot (checked by tests/layout.test.ts). */

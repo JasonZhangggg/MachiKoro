@@ -201,6 +201,21 @@ try {
   await shot(b.page, '06-spectator');
   await b.ctx.close();
 
+  // Hovering a building on the island shows its card
+  await until(a.page, (v) => !v.busy && v.current === v.me, 90_000, 'our turn again (camera on our island)');
+  await a.page.waitForTimeout(1500);
+  const pt = await a.page.evaluate(() => {
+    const p = window.__hl.lotScreen(window.__hl.view.me, 'bakery');
+    return { ...p, onCanvas: document.elementFromPoint(p.x, p.y)?.id === 'scene' };
+  });
+  ok(pt.onCanvas, 'our Bakehouse is on screen and not covered by UI');
+  await a.page.mouse.move(pt.x - 30, pt.y - 30);
+  await a.page.mouse.move(pt.x, pt.y, { steps: 4 });
+  await a.page.waitForFunction(() => document.querySelector('.tooltip.show'), null, { timeout: 5000 }).catch(() => {});
+  ok(await a.page.isVisible('.tooltip.show >> text=Bakehouse'), 'hovering the Bakehouse on our island shows its card');
+  await shot(a.page, '06b-tooltip');
+  await a.page.mouse.move(5, 400);
+
   // Mobile: our own bots game at 390x844, market sheet opens on our build phase
   const m = await open({ width: 390, height: 844 }, 'mobile');
   await m.page.goto(BASE);

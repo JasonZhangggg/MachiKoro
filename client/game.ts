@@ -16,7 +16,7 @@ interface Batch {
 
 type Pending =
   | { kind: 'roll'; nonce: number }
-  | { kind: 'build'; nonce: number; card: CardId; cost: number }
+  | { kind: 'build'; nonce: number; card: CardId; cost: number; confirmedSeq?: number }
   | { kind: 'act'; nonce: number };
 
 /** What an event player returns: 'early' means the visual is already done and the remaining budget can be skipped. */
@@ -183,8 +183,7 @@ export class GameController {
   }
 
   previewCard(card: CardId | null) {
-    const ok = card && this.myTurn && this.shown?.phase.t === 'build';
-    this.world.preview(this.me, ok ? card : null);
+    this.world.preview(this.me, card && this.meP && this.shown?.phase.t !== 'lobby' ? card : null);
   }
 
   private send(action: Action) {
@@ -229,6 +228,8 @@ export class GameController {
   }
 
   private enqueue(b: Batch) {
+    const p = this.pending;
+    if (p?.kind === 'build' && b.actor === this.me && b.events.some((e) => e.t === 'built')) p.confirmedSeq = b.state.seq;
     this.queue.push(b);
     if (this.queue.length > MAX_BACKLOG) this.fastForward();
     else void this.pump();
@@ -236,6 +237,7 @@ export class GameController {
 
   private fastForward() {
     const last = this.queue[this.queue.length - 1];
+    if (this.queue.some((b) => b.actor !== null && b.actor === this.me)) this.pending = null;
     this.gen++;
     this.queue = [];
     this.playing = false;
@@ -287,7 +289,7 @@ export class GameController {
   private snap(state: GameState, hard: boolean) {
     const s = structuredClone(state);
     const p = this.pending;
-    if (p?.kind === 'build' && this.me) applyBuild(s, this.me, p.card, 1);
+    if (p?.kind === 'build' && this.me && (p.confirmedSeq === undefined || s.seq < p.confirmedSeq)) applyBuild(s, this.me, p.card, 1);
     this.shown = s;
     this.world.syncPlayers(s.players, this.me, false);
     const cur = s.phase.t === 'lobby' ? null : (s.players[s.current]?.id ?? null);

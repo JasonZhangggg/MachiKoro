@@ -73,6 +73,7 @@ export class Ui {
   private marketCoins: HTMLElement;
   private marketHint: HTMLElement;
   private cards = new Map<CardId, CardEls>();
+  private grid: HTMLElement;
   private toasts: HTMLElement;
   private logEl: HTMLElement;
   private tooltip: HTMLElement;
@@ -153,9 +154,10 @@ export class Ui {
       h('div', { class: 'bar-btns' }, Object.values(this.btns)),
     );
 
-    this.marketCoins = h('span', { class: 'market-coins' });
+    this.marketCoins = coin(0, 'big market-coins');
+    this.marketCoins.replaceChildren(h('i'), h('span'));
     this.marketHint = h('div', { class: 'market-hint muted' });
-    const grid = h('div', { class: 'market-grid' });
+    const grid = (this.grid = h('div', { class: 'market-grid' }));
     for (const id of MARKET_ORDER) {
       const supply = h('span', { class: 'supply' });
       const owned = h('span', { class: 'owned' });
@@ -257,13 +259,13 @@ export class Ui {
     }
     s.players.forEach((p, i) => {
       const el = this.panels.get(p.id)!;
-      setText(el.name, p.id === v.me ? `${p.name} (you)` : p.name);
+      setText(el.name, p.name);
       setText(el.coins, p.coins);
       toggle(el.root, 'active', s.phase.t !== 'lobby' && s.phase.t !== 'over' && i === s.current);
       toggle(el.root, 'me', p.id === v.me);
       toggle(el.root, 'winner', s.phase.t === 'over' && s.phase.winner === p.id);
       LANDMARK_IDS.forEach((l, k) => toggle(el.marks[k], 'on', p.landmarks[l]));
-      const badges = [p.id === s.hostId ? 'Host' : '', p.isBot ? 'Bot' : '', !p.connected && !p.isBot ? 'Away' : ''].filter(Boolean).join(' · ');
+      const badges = [p.id === v.me ? 'You' : '', p.id === s.hostId ? 'Host' : '', p.isBot ? 'Bot' : '', !p.connected && !p.isBot ? 'Away' : ''].filter(Boolean).join(' · ');
       setText(el.badges, badges);
     });
   }
@@ -365,6 +367,7 @@ export class Ui {
     if (isMobile() && live && ph.t === 'build' && !this.marketOpen && !this.marketAuto) {
       this.marketAuto = true;
       this.toggleMarket(true);
+      requestAnimationFrame(() => this.grid.querySelector('[data-state=buy]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
     if (!(mine && ph.t === 'build') && this.marketAuto) {
       this.marketAuto = false;
@@ -382,7 +385,8 @@ export class Ui {
     }
     toggle(this.marketBtn, 'on', this.marketOpen);
     toggle(this.root, 'market-open', this.marketOpen);
-    this.marketCoins.replaceChildren(me ? coin(me.coins, 'big') : '');
+    toggle(this.marketCoins, 'hidden', !me);
+    if (me) setText(this.marketCoins.lastChild as Element, me.coins);
     setText(this.marketHint, myBuild ? 'Tap a card to build it' : me ? 'You can build after you roll' : 'Spectating');
     for (const [id, el] of this.cards) {
       const why = me ? canBuild(s, me, id) : 'Spectating';

@@ -1,5 +1,6 @@
 import './style.css';
-import { BUILDING_IDS, LANDMARK_IDS, LANDMARKS, isLandmark } from '../shared/cards';
+import { Vector3 } from 'three';
+import { BUILDING_IDS, LANDMARK_IDS, LANDMARKS, isLandmark, type CardId } from '../shared/cards';
 import { ROOM_CODE } from '../shared/protocol';
 import { GameController } from './game';
 import { saveName, savedName } from './net';
@@ -118,6 +119,14 @@ window.__hl = {
   stage,
   get view() {
     return game?.view ?? null;
+  },
+  lotScreen(pid: string, card: CardId) {
+    const isl = world.island(pid);
+    if (!isl) return null;
+    const v = isl.lotWorld(card, new Vector3());
+    v.y += 0.5;
+    v.project(stage.camera);
+    return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
   },
   get diceBusy() {
     return world.dice.busy;
