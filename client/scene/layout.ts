@@ -45,6 +45,9 @@ export const LOTS: Record<CardId, Lot> = {
 /** Decorative scenery that must stay clear of every lot (checked by tests/layout.test.ts). */
 export const DOCK = { x: 3.15, z0: 5.0, z1: 8.4, w: 1.0 };
 
+/** Open sand where the winner's missile silo rises at game over. */
+export const SILO = { x: -1.1, z: 4.95, r: 0.62 };
+
 export const DECOR_PINES: readonly { x: number; z: number; r: number; h: number }[] = [
   { x: -5.6, z: -2.9, r: 0.45, h: 1.9 },
   { x: -5.2, z: -4.5, r: 0.4, h: 1.5 },

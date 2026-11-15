@@ -40,8 +40,8 @@ export class Coins {
 
   constructor(private stage: Stage) {
     const g = new Geo();
-    g.add(new THREE.CylinderGeometry(0.26, 0.26, 0.08, 10), C.gold);
-    g.add(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 6), C.goldDark);
+    g.add(new THREE.CylinderGeometry(0.36, 0.36, 0.11, 12), C.gold);
+    g.add(new THREE.CylinderGeometry(0.21, 0.21, 0.13, 6), C.goldDark);
     const geo = g.build();
     paintByFacing(geo, C.gold, C.goldDark, 0.5);
     this.mesh = new THREE.InstancedMesh(geo, vcMaterial, CAP);
@@ -66,7 +66,7 @@ export class Coins {
       this.t[i] = 0;
       this.dur[i] = f.dur / 1000;
       this.delay[i] = (k * f.stagger) / 1000;
-      this.arc[i] = 2 + dist * 0.22;
+      this.arc[i] = 3 + dist * 0.28;
       this.active[i] = 1;
       this.launched[i] = 0;
       const kk = k;

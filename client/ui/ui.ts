@@ -1,5 +1,6 @@
 import { BUILDINGS, BUILDING_IDS, LANDMARKS, LANDMARK_IDS, isLandmark, type CardId } from '../../shared/cards';
 import { sound } from '../sound';
+import { NUDGE_COOLDOWN_MS } from '../../shared/timing';
 import { canBuild, costOf, diceAllowed, type Player, type PlayerId } from '../../shared/game';
 import type { ViewModel } from '../game';
 import { SEAT_COLORS } from '../scene/world';
@@ -18,6 +19,7 @@ export interface UiHandlers {
   addBot(): void;
   kick(id: PlayerId): void;
   rename(name: string): void;
+  nudge(): void;
   start(): void;
   rematch(): void;
   home(): void;
@@ -75,7 +77,8 @@ export class Ui {
   private bar: HTMLElement;
   private status: HTMLElement;
   private sub: HTMLElement;
-  private btns: Record<'roll1' | 'roll2' | 'keep' | 'reroll' | 'pass' | 'market', HTMLButtonElement>;
+  private btns: Record<'roll1' | 'roll2' | 'keep' | 'reroll' | 'pass' | 'nudge' | 'market', HTMLButtonElement>;
+  private nudgeReadyAt = 0;
   private readout: HTMLElement;
   private market: HTMLElement;
   private marketCoins: HTMLElement;
@@ -163,6 +166,7 @@ export class Ui {
       keep: b('Keep', 'keep', () => hnd.keep(), 'primary'),
       reroll: b('Reroll', 'reroll', () => hnd.reroll()),
       pass: b('Pass', 'pass', () => hnd.pass()),
+      nudge: b('👋 Nudge', 'nudge', () => this.sendNudge()),
       market: b('Market', 'market', () => this.toggleMarket(), 'ghost market-toggle'),
     };
     this.status = h('div', { class: 'status' });
@@ -350,6 +354,8 @@ export class Ui {
     show('keep', mine && ph.t === 'confirm');
     show('reroll', mine && ph.t === 'confirm');
     show('pass', mine && ph.t === 'build');
+    const canNudge = !!me && !mine && !!cur && !cur.isBot && ph.t !== 'lobby' && ph.t !== 'over';
+    show('nudge', canNudge, performance.now() >= this.nudgeReadyAt);
     show('market', true, true);
     toggle(this.btns.roll1, 'primary', !two);
     toggle(this.btns.roll1, 'pending', v.pending === 'roll');
@@ -427,6 +433,17 @@ export class Ui {
   }
 
   // ---- effects -------------------------------------------------------------------------------
+
+  /** A label that rises and fades above a point on the board, e.g. "+3 Bakehouse" over an island. */
+  floatAt(at: { x: number; y: number } | null, amount: number, label: string) {
+    if (!at) return;
+    const f = h('div', { class: `float3d ${amount > 0 ? 'up' : 'down'}`, style: `left:${at.x}px;top:${at.y}px` },
+      h('b', null, `${amount > 0 ? '+' : '−'}${Math.abs(amount)}`, h('i', { class: 'coin-dot' })),
+      h('span', null, label),
+    );
+    this.root.append(f);
+    f.addEventListener('animationend', () => f.remove());
+  }
 
   coinPop(pid: PlayerId, delta: number) {
     const el = this.panels.get(pid);
@@ -522,6 +539,15 @@ export class Ui {
   hideOver() {
     this.over.classList.remove('show');
     this.updateInsets();
+  }
+
+  private sendNudge() {
+    if (performance.now() < this.nudgeReadyAt) return;
+    this.hnd.nudge();
+    this.nudgeReadyAt = performance.now() + NUDGE_COOLDOWN_MS;
+    this.toast('Nudge sent', 'info');
+    if (this.v) this.renderBar(this.v);
+    setTimeout(() => this.v && this.renderBar(this.v), NUDGE_COOLDOWN_MS + 50);
   }
 
   setManualCamera(on: boolean) {

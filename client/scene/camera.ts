@@ -75,6 +75,14 @@ export class CameraRig {
     }
   }
 
+  get zoomTarget() {
+    return this.zoom.target;
+  }
+
+  setZoom(z: number) {
+    this.zoom.target = clamp(z, ZOOM_MIN, ZOOM_MAX);
+  }
+
   setElevation(el: number) {
     this.auto.el = el;
   }

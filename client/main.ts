@@ -67,8 +67,10 @@ const ui = new Ui({
     route();
   },
   recenter: () => stage.rig.releaseManual(),
+  nudge: () => game?.nudge(),
 });
 stage.rig.onManual = (on) => ui.setManualCamera(on);
+world.dice.onImpact = (k) => sound.diceHit(k);
 document.addEventListener('pointerdown', (e) => {
   if ((e.target as Element).closest?.('button, .card')) sound.click();
 });
@@ -130,6 +132,7 @@ declare global {
 }
 window.__hl = {
   stage,
+  world,
   get view() {
     return game?.view ?? null;
   },

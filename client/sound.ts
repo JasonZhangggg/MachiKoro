@@ -89,18 +89,16 @@ class Sound {
     src.start(t, Math.random() * 0.1, dur + 0.02);
   }
 
-  dice() {
-    let at = 0;
-    for (let i = 0; i < 7; i++) {
-      at += 0.045 + i * 0.016 + Math.random() * 0.03;
-      this.hiss(0.04, 0.5 - i * 0.05, 2200 + Math.random() * 1600, at);
-      this.tone(380 + Math.random() * 260, 0.035, 0.06, at, 'triangle');
-    }
+  /** One die striking sand: a soft thud plus a wooden click, scaled by how hard it hit. */
+  diceHit(strength: number) {
+    const k = Math.max(0.15, Math.min(1, strength));
+    this.tone(150 + Math.random() * 40, 0.09, 0.3 * k, 0, 'triangle', 80);
+    this.hiss(0.035, 0.45 * k, 1800 + Math.random() * 1400);
+    this.tone(420 + Math.random() * 260, 0.03, 0.08 * k, 0.004, 'triangle');
   }
 
-  diceLand() {
-    this.tone(190, 0.12, 0.25, 0, 'triangle', 90);
-    this.hiss(0.06, 0.35, 1400, 0);
+  whoosh() {
+    this.hiss(0.22, 0.12, 900, 0, 'bandpass');
   }
 
   coin() {
@@ -135,6 +133,41 @@ class Sound {
   error() {
     this.tone(240, 0.12, 0.12, 0, 'triangle', 180);
     this.tone(200, 0.16, 0.12, 0.1, 'triangle', 140);
+  }
+
+  launch() {
+    const ctx = this.live();
+    if (!ctx || !this.out || !this.noise) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.8;
+    f.frequency.setValueAtTime(300, t);
+    f.frequency.exponentialRampToValueAtTime(2600, t + 1.1);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    src.connect(f).connect(g).connect(this.out);
+    src.start(t);
+    src.stop(t + 1.5);
+  }
+
+  boom() {
+    this.tone(110, 0.9, 0.6, 0, 'sine', 32);
+    this.tone(70, 1.1, 0.45, 0.02, 'triangle', 28);
+    this.hiss(0.9, 0.9, 500, 0, 'lowpass');
+  }
+
+  nudge() {
+    for (const at of [0, 0.16]) {
+      this.tone(330, 0.11, 0.3, at, 'triangle', 200);
+      this.hiss(0.05, 0.3, 900, at, 'lowpass');
+    }
+    this.tone(988, 0.3, 0.1, 0.36);
   }
 
   click() {

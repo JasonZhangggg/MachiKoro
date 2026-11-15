@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BUILDING_IDS, LANDMARK_IDS, type CardId } from '../shared/cards';
-import { COPY_LAYOUT, DECOR_PINES, DOCK, ISLAND_RADIUS, LOTS } from '../client/scene/layout';
+import { COPY_LAYOUT, DECOR_PINES, DOCK, ISLAND_RADIUS, LOTS, SILO } from '../client/scene/layout';
 import { model } from '../client/scene/models';
 
 const ALL: CardId[] = [...BUILDING_IDS, ...LANDMARK_IDS];
@@ -39,10 +39,17 @@ describe('island layout', () => {
     for (const id of ALL) {
       const l = LOTS[id];
       for (const p of DECOR_PINES) expect(Math.hypot(l.x - p.x, l.z - p.z), `${id} vs pine`).toBeGreaterThanOrEqual(l.r + p.r);
+      expect(Math.hypot(l.x - SILO.x, l.z - SILO.z), `${id} vs silo`).toBeGreaterThanOrEqual(l.r + SILO.r);
       const nx = Math.max(DOCK.x - DOCK.w / 2, Math.min(l.x, DOCK.x + DOCK.w / 2));
       const nz = Math.max(DOCK.z0, Math.min(l.z, DOCK.z1));
       expect(Math.hypot(l.x - nx, l.z - nz), `${id} vs dock`).toBeGreaterThanOrEqual(l.r);
     }
+  });
+
+  it('the missile silo sits on the island, clear of the dock and crates', () => {
+    expect(Math.hypot(SILO.x, SILO.z) + SILO.r).toBeLessThanOrEqual(ISLAND_RADIUS - 0.4);
+    expect(SILO.x + SILO.r).toBeLessThan(DOCK.x - DOCK.w / 2);
+    expect(Math.hypot(SILO.x - 1.4, SILO.z - 4.9)).toBeGreaterThan(SILO.r + 0.4);
   });
 
   it('copies of a building stay inside their lot without touching', () => {

@@ -3,7 +3,7 @@ import { isBuilding, isLandmark } from '../shared/cards';
 import { botAction } from '../shared/bot';
 import { apply, join, leave, newGame, setConnected, type Action, type GameState, type PlayerId, type Result } from '../shared/game';
 import type { ClientMsg, ServerMsg } from '../shared/protocol';
-import { AWAY_AUTOPLAY_MS, BOT_THINK_MS, IDLE_AUTOPLAY_MS, LOBBY_DROP_MS, playbackMs } from '../shared/timing';
+import { AWAY_AUTOPLAY_MS, BOT_THINK_MS, IDLE_AUTOPLAY_MS, LOBBY_DROP_MS, NUDGE_COOLDOWN_MS, playbackMs } from '../shared/timing';
 import type { Env } from './index';
 
 interface Meta {
@@ -27,6 +27,7 @@ const ROOM_TTL_MS = 6 * 60 * 60 * 1000;
 export class Room extends DurableObject<Env> {
   private state: GameState = newGame();
   private meta: Meta = { tokens: {}, awaySince: {}, readyAt: 0, lastActionAt: 0 };
+  private lastNudge = new Map<PlayerId, number>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -49,12 +50,25 @@ export class Room extends DurableObject<Env> {
     if (msg.t === 'hello') return this.hello(ws, msg.name, msg.token);
 
     const att = ws.deserializeAttachment() as Attachment | null;
+    if (msg.t === 'nudge') return this.nudge(att?.you ?? null);
     if (!att?.you) return send(ws, { t: 'reject', nonce: msg.nonce, error: 'You are watching this game' });
     const r = apply(this.state, att.you, msg.action, rng);
     if (!r.ok) return send(ws, { t: 'reject', nonce: msg.nonce, error: r.error });
     const removed = msg.action.t === 'kick' ? this.ban(msg.action.player) : [];
     await this.commit(r, att.you);
     for (const sock of removed) send(sock, { t: 'welcome', you: null, state: this.state });
+  }
+
+  /** Pokes the human whose turn it is, at most once per cooldown per sender. */
+  private nudge(from: PlayerId | null) {
+    const s = this.state;
+    const cur = s.players[s.current];
+    if (!from || !cur || cur.isBot || cur.id === from) return;
+    if (s.phase.t === 'lobby' || s.phase.t === 'over') return;
+    const now = Date.now();
+    if (now - (this.lastNudge.get(from) ?? 0) < NUDGE_COOLDOWN_MS) return;
+    this.lastNudge.set(from, now);
+    this.broadcast({ t: 'nudge', from, to: cur.id });
   }
 
   /** Forgets a removed player's seat tokens and turns their open sockets into spectators. */
@@ -230,6 +244,7 @@ function parseClientMsg(raw: string | ArrayBuffer): ClientMsg | null {
   if (o.t === 'hello' && typeof o.name === 'string' && typeof o.token === 'string' && o.token.length >= 8 && o.token.length <= 64) {
     return { t: 'hello', name: o.name, token: o.token };
   }
+  if (o.t === 'nudge') return { t: 'nudge' };
   if (o.t === 'act' && typeof o.nonce === 'number') {
     const action = parseAction(o.action);
     return action ? { t: 'act', action, nonce: o.nonce } : null;

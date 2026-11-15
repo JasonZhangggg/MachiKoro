@@ -4,6 +4,10 @@ import type { Stage } from './stage';
 
 const CONFETTI_COLORS = ['#e05a43', '#f2c14e', '#5fb8a8', '#7fb7d9', '#9a6fb8', '#8fc46c', '#f3eee6'].map((c) => new THREE.Color(c));
 
+const FIRE = ['#fff1a8', '#ffc145', '#ff7a2f', '#e2452f', '#6d6670'].map((c) => new THREE.Color(c));
+const GOLD = ['#f2c14e', '#ffe08a', '#e2a93b'].map((c) => new THREE.Color(c));
+const SMOKE = ['#d9d4cf', '#a9a3a0', '#7c7779'].map((c) => new THREE.Color(c));
+const DEBRIS = ['#8a6a4f', '#b9b4ab', '#d9a877', '#5b4b47'].map((c) => new THREE.Color(c));
 const m4 = new THREE.Matrix4();
 const q = new THREE.Quaternion();
 const e = new THREE.Euler();
@@ -98,7 +102,7 @@ export class Fx {
     const conf = new THREE.BoxGeometry(0.16, 0.025, 0.1);
     this.confettiP = new Particles(conf, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 420, 7, 1.6, false);
     const puff = new THREE.IcosahedronGeometry(0.3, 0);
-    this.puffP = new Particles(puff, new THREE.MeshLambertMaterial({ flatShading: true }), 120, -0.6, 3.2, true);
+    this.puffP = new Particles(puff, new THREE.MeshLambertMaterial({ flatShading: true }), 280, -0.6, 3.2, true);
     stage.scene.add(this.confettiP.mesh, this.puffP.mesh);
     const ringGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2);
     for (let i = 0; i < 8; i++) {
@@ -130,6 +134,46 @@ export class Fx {
       const sp = 1.6 + Math.random() * 1.4;
       this.puffP.emit(at.x + Math.cos(a) * radius * 0.6, at.y + 0.1, at.z + Math.sin(a) * radius * 0.6, Math.cos(a) * sp, 0.6 + Math.random() * 0.8, Math.sin(a) * sp, 0.65 + Math.random() * 0.3, 0.5 + Math.random() * 0.4, this.puffColor);
     }
+  }
+
+  /** Fireball, smoke, flying debris and a shockwave ring. */
+  explosion(at: THREE.Vector3, scale = 1) {
+    const n = REDUCED_MOTION ? 8 : 28;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const out = (1.5 + Math.random() * 4) * scale;
+      this.puffP.emit(at.x, at.y + 0.3, at.z, Math.cos(a) * out, (1 + Math.random() * 4) * scale, Math.sin(a) * out, 0.6 + Math.random() * 0.7, (0.7 + Math.random() * 1.1) * scale, FIRE[i % FIRE.length]);
+    }
+    const d = REDUCED_MOTION ? 10 : 40;
+    for (let i = 0; i < d; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const out = (2 + Math.random() * 5) * scale;
+      this.confettiP.emit(at.x, at.y + 0.4, at.z, Math.cos(a) * out, (5 + Math.random() * 6) * scale, Math.sin(a) * out, 1.4 + Math.random() * 0.6, 1.6 + Math.random() * 1.4, DEBRIS[i % DEBRIS.length]);
+    }
+    this.ring(at, '#ffb35a', 7 * scale, 0.7);
+  }
+
+  sparkle(at: THREE.Vector3, n = 14) {
+    if (REDUCED_MOTION) n = 4;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const out = 1 + Math.random() * 1.6;
+      this.confettiP.emit(at.x, at.y + 0.2, at.z, Math.cos(a) * out, 3 + Math.random() * 3, Math.sin(a) * out, 0.7 + Math.random() * 0.4, 0.7, GOLD[i % GOLD.length]);
+    }
+  }
+
+  smoke(at: THREE.Vector3, n = 5) {
+    for (let i = 0; i < n; i++) {
+      this.puffP.emit(at.x + (Math.random() - 0.5) * 2.5, at.y + Math.random(), at.z + (Math.random() - 0.5) * 2.5, (Math.random() - 0.5) * 0.6, 1.2 + Math.random(), (Math.random() - 0.5) * 0.6, 1.4 + Math.random() * 0.8, 1 + Math.random() * 0.7, SMOKE[i % SMOKE.length]);
+    }
+  }
+
+  embers(at: THREE.Vector3) {
+    for (let i = 0; i < 3; i++) this.puffP.emit(at.x + (Math.random() - 0.5) * 0.6, at.y + 0.2, at.z + (Math.random() - 0.5) * 0.6, 0, 0.8 + Math.random(), 0, 0.5 + Math.random() * 0.3, 0.25 + Math.random() * 0.2, FIRE[1 + (i % 3)]);
+  }
+
+  trail(at: THREE.Vector3) {
+    this.puffP.emit(at.x, at.y, at.z, (Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4, 0.55, 0.32 + Math.random() * 0.15, SMOKE[0]);
   }
 
   confetti(at: THREE.Vector3, n = 70, power = 1) {

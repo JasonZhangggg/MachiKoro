@@ -16,13 +16,14 @@ function client(name, token) {
   c.until = async (pred, ms = 15000) => {
     const end = Date.now() + ms;
     while (!pred(c)) {
-      if (Date.now() > end) throw new Error(`timeout waiting in ${name}: phase=${c.state?.phase.t}`);
+      if (Date.now() > end) throw new Error(`timeout waiting in ${name}: phase=${c.state?.phase.t} cur=${c.state?.players[c.state.current]?.name} rejects=${JSON.stringify(c.rejects)} others=${JSON.stringify(humansDebug())}`);
       await new Promise((r) => { c.waiters.push(r); setTimeout(r, 200); });
     }
   };
   return c;
 }
 
+const humansDebug = () => (globalThis.__humans ?? []).map((h) => ({ you: h.you, rejects: h.rejects, seq: h.state?.seq }));
 const assert = (cond, msg) => { if (!cond) { console.error('FAIL', msg); process.exit(1); } console.log('ok', msg); };
 
 const a = client('Ana', 'token-ana-123456');
@@ -52,6 +53,7 @@ assert(late.you === null, 'late joiner spectates');
 late.ws.close();
 
 const humans = [a, b];
+globalThis.__humans = humans;
 const seen = new Set();
 let botTurns = 0;
 const t0 = Date.now();
@@ -87,7 +89,8 @@ await kicked.open; await kicked.until((c) => c.you !== undefined);
 const kickedId = kicked.you;
 host.act({ t: 'kick', player: kickedId });
 await kicked.until((c) => c.you === null);
-assert(!host.state.players.some((p) => p.id === kickedId), 'kicked player is removed and told they are spectating');
+await host.until((c) => !c.state.players.some((p) => p.id === kickedId));
+assert(true, 'kicked player is removed and told they are spectating');
 kicked.ws.close();
 const again = client('Kicked', 'token-kicked-12345');
 await again.open; await again.until((c) => c.you !== undefined);

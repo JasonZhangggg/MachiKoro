@@ -3,10 +3,14 @@ import type { ClientMsg, ServerMsg } from '../shared/protocol';
 
 export type NetStatus = 'connecting' | 'open' | 'reconnecting';
 
+const PING_MS = 4000;
+const STALE_MS = 10_000;
+
 export interface NetHandlers {
   welcome(you: PlayerId | null, state: GameState): void;
   update(state: GameState, events: GameEvent[], actor: PlayerId | null): void;
   reject(nonce: number, error: string): void;
+  nudge(from: PlayerId, to: PlayerId): void;
   status(s: NetStatus): void;
 }
 
@@ -38,6 +42,7 @@ export class Connection {
   private attempts = 0;
   private closed = false;
   private pingTimer = 0;
+  private lastHeard = 0;
   private retryTimer = 0;
   private readonly token: string;
 
@@ -50,6 +55,10 @@ export class Connection {
     const nonce = this.nonce++;
     this.send({ t: 'act', action, nonce });
     return nonce;
+  }
+
+  nudge() {
+    this.send({ t: 'nudge' });
   }
 
   close() {
@@ -78,10 +87,21 @@ export class Connection {
       this.attempts = 0;
       this.send({ t: 'hello', name: this.name, token: this.token });
       this.ping();
+      this.lastHeard = performance.now();
       clearInterval(this.pingTimer);
-      this.pingTimer = window.setInterval(() => this.ping(), 4000);
+      this.pingTimer = window.setInterval(() => {
+        // A socket on a flaky network can stall without ever firing close; treat silence through two pings as dead.
+        if (performance.now() - this.lastHeard > STALE_MS) {
+          ws.onclose = null;
+          ws.close();
+          this.reconnect(ws);
+          return;
+        }
+        this.ping();
+      }, PING_MS);
     };
     ws.onmessage = (ev) => {
+      this.lastHeard = performance.now();
       let m: ServerMsg;
       try {
         m = JSON.parse(ev.data as string) as ServerMsg;
@@ -100,18 +120,23 @@ export class Connection {
         case 'reject':
           this.h.reject(m.nonce, m.error);
           break;
+        case 'nudge':
+          if (welcomed) this.h.nudge(m.from, m.to);
+          break;
         case 'pong':
           this.latency = Math.round(performance.now() - m.at);
           break;
       }
     };
-    ws.onclose = () => {
-      clearInterval(this.pingTimer);
-      if (this.closed || this.ws !== ws) return;
-      this.setStatus('reconnecting');
-      const delay = Math.min(8000, 400 * 2 ** this.attempts++) * (0.75 + Math.random() * 0.5);
-      this.retryTimer = window.setTimeout(() => this.open(), delay);
-    };
+    ws.onclose = () => this.reconnect(ws);
+  }
+
+  private reconnect(ws: WebSocket) {
+    clearInterval(this.pingTimer);
+    if (this.closed || this.ws !== ws) return;
+    this.setStatus('reconnecting');
+    const delay = Math.min(8000, 400 * 2 ** this.attempts++) * (0.75 + Math.random() * 0.5);
+    this.retryTimer = window.setTimeout(() => this.open(), delay);
   }
 
   private ping() {

@@ -73,12 +73,24 @@ interface Die {
   spin: THREE.Vector3;
   q0: THREE.Quaternion;
   q1: THREE.Quaternion;
+  bounces: number;
 }
 
 const Y_UP = new THREE.Vector3(0, 1, 0);
 const tq = new THREE.Quaternion();
 const te = new THREE.Euler();
-const GROUND = 0.62;
+/** Top of the bank raft's sand. */
+const SURFACE = 0.5;
+const BEVEL = 0.08;
+const GROUND = SURFACE + HALF;
+const tm = new THREE.Matrix4();
+
+/** Height of the die's centre when its lowest corner or face touches the sand, for its current orientation. */
+function restY(q: THREE.Quaternion): number {
+  const e = tm.makeRotationFromQuaternion(q).elements;
+  const reach = Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9]);
+  return SURFACE + HALF * reach - BEVEL * (reach - 1);
+}
 
 /** Two dice that can be thrown before the result is known and then settle onto whatever the server rolled. */
 export class Dice {
@@ -86,6 +98,8 @@ export class Dice {
   private pending: number[] | null = null;
   private settled: (() => void) | null = null;
   private onLand: (() => void) | null = null;
+  /** Fires each time a die strikes the sand, with a 0..1 strength, so sound follows the animation. */
+  onImpact: ((strength: number) => void) | null = null;
 
   constructor(private stage: Stage) {
     const geo = dieGeometry();
@@ -94,7 +108,7 @@ export class Dice {
       mesh.castShadow = true;
       mesh.visible = false;
       stage.scene.add(mesh);
-      this.dice.push({ mesh, state: S.Hidden, t: 0, dur: 1, p0: new THREE.Vector3(), p1: new THREE.Vector3(), spin: new THREE.Vector3(), q0: new THREE.Quaternion(), q1: new THREE.Quaternion() });
+      this.dice.push({ mesh, state: S.Hidden, t: 0, dur: 1, p0: new THREE.Vector3(), p1: new THREE.Vector3(), spin: new THREE.Vector3(), q0: new THREE.Quaternion(), q1: new THREE.Quaternion(), bounces: 0 });
     }
     stage.onFrame((dt) => this.update(dt));
   }
@@ -203,18 +217,26 @@ export class Dice {
           m.position.y = d.p0.y + (d.p1.y - d.p0.y) * u + 5.5 * u * (1 - u);
           m.scale.setScalar(Math.min(1, 0.2 + d.t * 6));
           spinBy(m, d.spin, dt);
+          m.position.y = Math.max(m.position.y, restY(m.quaternion));
           if (u >= 1) {
             d.state = S.Tumbling;
             d.t = 0;
+            d.bounces = 0;
             d.spin.multiplyScalar(0.45);
+            this.onImpact?.(1);
           }
           flying++;
           break;
         }
         case S.Tumbling: {
           d.t += dt;
-          m.position.y = GROUND + Math.abs(Math.sin(d.t * 8)) * 0.4 * Math.exp(-d.t * 0.4);
           spinBy(m, d.spin, dt);
+          m.position.y = restY(m.quaternion) + Math.abs(Math.sin(d.t * 8)) * 0.4 * Math.exp(-d.t * 0.4);
+          const bounce = Math.floor((d.t * 8) / Math.PI);
+          if (bounce > d.bounces) {
+            d.bounces = bounce;
+            this.onImpact?.(0.6 * Math.exp(-d.t * 0.4));
+          }
           tumbling++;
           break;
         }
@@ -222,11 +244,13 @@ export class Dice {
           d.t += dt;
           const u = Math.min(1, d.t / d.dur);
           m.quaternion.slerpQuaternions(d.q0, d.q1, Math.min(1.06, springOut(u, 0.25)));
-          m.position.y = GROUND + (d.p0.y - GROUND) * (1 - u) + Math.sin(Math.PI * u) * 0.35 * (1 - u);
+          const floor = restY(m.quaternion);
+          m.position.y = Math.max(floor, floor + (d.p0.y - floor) * (1 - u) + Math.sin(Math.PI * u) * 0.35 * (1 - u));
           if (u >= 1) {
             d.state = S.Rest;
             m.quaternion.copy(d.q1);
             m.position.y = GROUND;
+            this.onImpact?.(0.5);
           }
           settling++;
           break;

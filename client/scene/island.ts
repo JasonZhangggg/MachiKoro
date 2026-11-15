@@ -140,6 +140,27 @@ interface LotView {
   pulseTw: ReturnType<Stage['tweens']['add']> | null;
 }
 
+const burnAt = new THREE.Vector3();
+
+/** Charred stones and beams strewn over the lots once an island has been hit. */
+let rubbleGeo: THREE.BufferGeometry | null = null;
+function rubbleGeometry(): THREE.BufferGeometry {
+  if (rubbleGeo) return rubbleGeo;
+  const g = new Geo();
+  const rnd = mulberry32(7);
+  for (const id of ALL_CARDS) {
+    const L = LOTS[id];
+    if (L.water) continue;
+    for (let i = 0; i < 3; i++) {
+      const a = rnd() * Math.PI * 2, r = rnd() * L.r * 0.7;
+      g.add(jitter(dodeca(0.16 + rnd() * 0.18), 0.05, i + id.length), rnd() > 0.5 ? '#4b4650' : '#6d6670', [L.x + Math.cos(a) * r, ISLAND_TOP + 0.08, L.z + Math.sin(a) * r], [rnd() * 3, rnd() * 3, 0], [1, 0.6, 1]);
+    }
+    g.add(box(0.09, 0.09, L.r * 1.1), '#3d3a46', [L.x, ISLAND_TOP + 0.05, L.z], [0.15, rnd() * 3, 0.1]);
+    g.add(new THREE.CircleGeometry(L.r * 0.8, 9).rotateX(-Math.PI / 2), '#8a7764', [L.x, ISLAND_TOP + 0.015, L.z]);
+  }
+  return (rubbleGeo = g.build());
+}
+
 export interface PickInfo {
   island: IslandView;
   card: CardId;
@@ -166,6 +187,9 @@ export class IslandView {
   private flag: THREE.Mesh;
   private gem: THREE.Mesh;
   private ghostY = 0;
+  private wreckTws: ReturnType<Stage['tweens']['add']>[] = [];
+  private rubble: THREE.Mesh;
+  private smokeIn = 0;
 
   constructor(private stage: Stage, private fx: Fx, readonly playerId: string, seatColor: string) {
     this.seatColor = new THREE.Color(seatColor);
@@ -202,6 +226,11 @@ export class IslandView {
     this.gem.scale.setScalar(0);
     this.gem.castShadow = true;
     this.body.add(this.gem);
+
+    this.rubble = new THREE.Mesh(rubbleGeometry(), vcMaterial);
+    this.rubble.visible = false;
+    this.rubble.castShadow = true;
+    this.body.add(this.rubble);
 
     this.ghost = new THREE.Mesh(undefined, ghostMat);
     this.ghost.visible = false;
@@ -434,12 +463,89 @@ export class IslandView {
     }, null, delay);
   }
 
+  /** Adds a temporary prop (the missile silo) to the island's moving body. */
+  mount(obj: THREE.Object3D) {
+    this.body.add(obj);
+  }
+
+  get wrecked() {
+    return this.wreckTws.length > 0 || this.body.position.y < -0.3;
+  }
+
+  /** Blasts every building off the island, then sinks and tilts what is left. `instant` jumps to the end state. */
+  devastate(instant = false) {
+    if (this.wrecked) return;
+    const tw = this.stage.tweens;
+    const b = this.body;
+    const end = () => {
+      b.position.set(0, -0.55, 0);
+      b.rotation.set(0.16, 0, -0.09);
+      for (const L of this.lots.values()) L.group.visible = false;
+      this.rubble.visible = true;
+      this.rubble.scale.setScalar(1);
+    };
+    if (instant || REDUCED_MOTION) {
+      end();
+      this.stage.invalidateShadows();
+      return;
+    }
+    const rnd = mulberry32(this.playerId.length * 97 + Math.round(this.angle * 1000));
+    for (const L of this.lots.values()) {
+      const g = L.group;
+      const sx = g.position.x, sy = g.position.y, sz = g.position.z;
+      const vx = sx * 0.7 + (rnd() - 0.5) * 3, vz = sz * 0.7 + (rnd() - 0.5) * 3, vy = 6 + rnd() * 6;
+      const rx = (rnd() - 0.5) * 9, rz = (rnd() - 0.5) * 9;
+      this.wreckTws.push(tw.add(1700, (t) => {
+        const T = t * 1.7;
+        g.position.set(sx + vx * T * 0.6, sy + vy * T - 7 * T * T, sz + vz * T * 0.6);
+        g.rotation.set(rx * T, 0, rz * T);
+      }, () => (g.visible = false), rnd() * 120));
+    }
+    this.rubble.visible = true;
+    this.wreckTws.push(tw.add(500, (t) => this.rubble.scale.setScalar(springOut(t, 0.3)), null, 250));
+    this.wreckTws.push(tw.add(450, (t) => {
+      const k = (1 - t) * 0.35;
+      b.position.x = Math.sin(t * 70) * k;
+      b.position.z = Math.cos(t * 53) * k;
+    }));
+    this.wreckTws.push(tw.add(2100, (t) => {
+      const e = easeInOutCubic(t);
+      b.position.set(0, -0.55 * e, 0);
+      b.rotation.set(0.16 * e, 0, -0.09 * e);
+    }, end, 400));
+    const at = this.anchor(new THREE.Vector3());
+    for (let i = 0; i < 6; i++) this.wreckTws.push(tw.add(1, null, () => this.fx.smoke(at, 4), 300 + i * 420));
+  }
+
+  restore() {
+    for (const t of this.wreckTws) this.stage.tweens.cancel(t);
+    this.wreckTws = [];
+    this.body.position.set(0, 0, 0);
+    this.body.rotation.set(0, 0, 0);
+    this.rubble.visible = false;
+    for (const L of this.lots.values()) {
+      L.group.visible = true;
+      L.group.position.set(L.lot.x, L.y, L.lot.z);
+      L.group.rotation.set(0, 0, 0);
+    }
+    this.stage.invalidateShadows();
+  }
+
   sink(done: () => void) {
     const b = this.body;
     this.stage.tweens.add(600, (t) => (b.position.y = -6 * t * t), done);
   }
 
   update(dt: number, time: number) {
+    if (this.rubble.visible && !REDUCED_MOTION) {
+      this.smokeIn -= dt;
+      if (this.smokeIn <= 0) {
+        this.smokeIn = 0.55 + Math.random() * 0.4;
+        const L = LOTS[ALL_CARDS[Math.floor(Math.random() * ALL_CARDS.length)]];
+        this.fx.smoke(this.body.localToWorld(burnAt.set(L.x, ISLAND_TOP, L.z)), 2);
+        this.fx.embers(burnAt);
+      }
+    }
     const target = this.active ? 1 : 0;
     const prevAmt = this.activeAmt;
     this.activeAmt += (target - this.activeAmt) * Math.min(1, dt * 5);

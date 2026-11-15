@@ -354,6 +354,13 @@ button.chip:active { transform: scale(0.95); }
 .toast.out { animation: toastout 200ms ease-in forwards; }
 .log { position: absolute; left: calc(12px + var(--sal)); bottom: calc(100px + var(--sab)); width: 250px; max-height: 150px; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; overflow: hidden; pointer-events: none; mask-image: linear-gradient(to top, #000 60%, transparent); -webkit-mask-image: linear-gradient(to top, #000 60%, transparent); }
 .log li { font-size: 12px; color: var(--ink); background: color-mix(in srgb, var(--paper) 70%, transparent); padding: 3px 8px; border-radius: 8px; width: fit-content; animation: toastin 200ms var(--ease) both; }
+.float3d { position: fixed; z-index: 4; pointer-events: none; display: grid; justify-items: center; gap: 1px; transform: translate(-50%, -50%); animation: float3d 1300ms var(--ease) both; text-shadow: 0 2px 0 rgba(255, 255, 255, 0.85); }
+.float3d b { display: inline-flex; align-items: center; gap: 4px; font-size: 32px; font-weight: 700; line-height: 1; color: #b9770a; paint-order: stroke fill; -webkit-text-stroke: 5px #fffaf0; filter: drop-shadow(0 2px 3px rgba(61, 58, 70, 0.25)); }
+.float3d.down b { color: var(--coral); }
+.float3d span { font-size: 12px; font-weight: 600; color: var(--ink); background: color-mix(in srgb, var(--paper) 85%, transparent); padding: 1px 7px; border-radius: 8px; }
+.float3d .coin-dot { width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe08a, #f2c14e 55%, #c98a12); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15); }
+@keyframes float3d { 0% { opacity: 0; transform: translate(-50%, -30%) scale(0.6); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.12); } 25% { transform: translate(-50%, -55%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -150%) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .float3d { animation-duration: 900ms; } }
 .tooltip { position: fixed; left: 0; top: 0; width: 220px; pointer-events: none !important; opacity: 0; transition: opacity 120ms; z-index: 5; border-radius: 14px; background: #fff; box-shadow: var(--shadow); overflow: hidden; }
 .tooltip.show { opacity: 1; }
 .tip-owner { padding: 4px 10px 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }

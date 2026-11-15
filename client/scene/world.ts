@@ -3,6 +3,7 @@ import { BUILDING_IDS, LANDMARK_IDS, type CardId } from '../../shared/cards';
 import type { Player, PlayerId } from '../../shared/game';
 import { C, Geo, box, cyl, jitter, dodeca, paintByFacing, seaShadowDisc, vcMaterial } from './geo';
 import { RING_RADIUS } from './layout';
+import { Finale, type FinaleHooks } from './finale';
 import { addAmbient } from './ambient';
 import { Coins } from './coins';
 import { Dice } from './dice';
@@ -38,6 +39,7 @@ function raftGeometry(): THREE.BufferGeometry {
 /** The whole 3D board: islands in a ring around the bank raft, dice, coins and effects. */
 export class World {
   readonly fx: Fx;
+  private finale: Finale;
   readonly dice: Dice;
   readonly coins: Coins;
   private islands = new Map<PlayerId, IslandView>();
@@ -56,6 +58,7 @@ export class World {
   constructor(readonly stage: Stage) {
     addAmbient(stage);
     this.fx = new Fx(stage);
+    this.finale = new Finale(stage, this.fx);
     this.dice = new Dice(stage);
     this.coins = new Coins(stage);
     const raft = new THREE.Mesh(raftGeometry(), vcMaterial);
@@ -169,6 +172,57 @@ export class World {
     if (!isl) return;
     isl.preview(card);
     this.previewIsland = isl;
+  }
+
+  /** Frames two islands at once so coins can be seen crossing the water between them. Returns a function that goes back. */
+  frameBetween(a: PlayerId, b: PlayerId): () => void {
+    const ia = this.islands.get(a), ib = this.islands.get(b);
+    if (!ia || !ib) return () => {};
+    const pa = ia.anchor(new THREE.Vector3()), pb = ib.anchor(new THREE.Vector3());
+    const mx = (pa.x + pb.x) / 2, mz = (pa.z + pb.z) / 2;
+    const dx = pb.x - pa.x, dz = pb.z - pa.z;
+    // Look across the line between them from the outside of the ring, so neither island hides the other.
+    let px = dz, pz = -dx;
+    if (px * mx + pz * mz < 0) {
+      px = -px;
+      pz = -pz;
+    }
+    const rig = this.stage.rig;
+    const zoom = rig.zoomTarget;
+    rig.focus(mx, 2.5, mz, Math.atan2(px, pz));
+    rig.setZoom(Math.max(zoom, 1.2 + Math.hypot(dx, dz) / 60));
+    return () => rig.setZoom(zoom);
+  }
+
+  /** Pulls back to show every island, looking past the winner, then plays the missile finale. */
+  playFinale(winnerId: PlayerId, hooks: FinaleHooks): Promise<void> {
+    const w = this.islands.get(winnerId);
+    if (!w) return Promise.resolve();
+    this.stage.rig.focus(0, 1, 0, w.angle + CAM_AZ_OFFSET);
+    this.stage.rig.setZoom(1.5);
+    return this.finale.play(w, this.list.filter((i) => i !== w), hooks);
+  }
+
+  finaleAftermath(winnerId: PlayerId) {
+    const w = this.islands.get(winnerId);
+    if (!w) return;
+    this.stage.rig.focus(0, 1, 0, w.angle + CAM_AZ_OFFSET, true);
+    this.stage.rig.setZoom(1.5);
+    this.finale.aftermath(w, this.list.filter((i) => i !== w));
+  }
+
+  resetFinale() {
+    this.finale.reset();
+    for (const isl of this.islands.values()) isl.restore();
+    this.stage.rig.setZoom(1);
+  }
+
+  /** Screen position in CSS pixels of a world point, or null when it is behind the camera. */
+  screenOf(v: THREE.Vector3): { x: number; y: number } | null {
+    const p = v.clone().project(this.stage.camera);
+    if (p.z > 1) return null;
+    const c = this.stage.canvas.getBoundingClientRect();
+    return { x: c.left + ((p.x + 1) / 2) * c.width, y: c.top + ((1 - p.y) / 2) * c.height };
   }
 
   bankPos(out: THREE.Vector3) {
