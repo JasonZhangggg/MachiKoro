@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { Damped, clamp } from '../anim';
 
-const MANUAL_HOLD_MS = 4500;
+const MANUAL_HOLD_MS = 8000;
 const EL_MIN = 0.32, EL_MAX = 1.25;
 const ZOOM_MIN = 0.55, ZOOM_MAX = 1.6;
+/** Spring stiffness for automatic glides vs. direct manipulation; the stiff one keeps drags from coasting after release. */
+const GLIDE = 3.2, GRAB = 16;
 
 export interface PointerHooks {
   hover(x: number, y: number): void;
@@ -16,9 +18,9 @@ export class CameraRig {
   private tx = new Damped(0, 3.2);
   private ty = new Damped(0, 3.2);
   private tz = new Damped(0, 3.2);
-  private az = new Damped(0.6, 3.2);
-  private el = new Damped(0.62, 3.2);
-  private zoom = new Damped(1, 6);
+  private az = new Damped(0.6, GLIDE);
+  private el = new Damped(0.62, GLIDE);
+  private zoom = new Damped(1, 12);
   private auto = { x: 0, y: 0, z: 0, az: 0.6, el: 0.62 };
   private manualUntil = 0;
   private baseDist = 40;
@@ -31,6 +33,9 @@ export class CameraRig {
   private vh = 1;
   spin = 0;
   hooks: PointerHooks | null = null;
+  /** Fires when the user takes or gives back control of the camera. */
+  onManual: ((on: boolean) => void) | null = null;
+  private wasManual = false;
 
   constructor(private cam: THREE.PerspectiveCamera, el: HTMLElement) {
     el.addEventListener('pointerdown', this.down);
@@ -80,7 +85,13 @@ export class CameraRig {
 
   update(dt: number) {
     const now = performance.now();
-    if (now > this.manualUntil) {
+    const manual = now <= this.manualUntil;
+    if (manual !== this.wasManual) {
+      this.wasManual = manual;
+      this.az.omega = this.el.omega = manual ? GRAB : GLIDE;
+      this.onManual?.(manual);
+    }
+    if (!manual) {
       if (this.spin) this.auto.az += this.spin * dt;
       this.tx.target = this.auto.x;
       this.ty.target = this.auto.y;
@@ -114,6 +125,7 @@ export class CameraRig {
       this.az.target = this.az.value;
       this.el.target = this.el.value;
     }
+    this.az.omega = this.el.omega = GRAB;
     this.manualUntil = now() + MANUAL_HOLD_MS;
   }
 

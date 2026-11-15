@@ -236,6 +236,11 @@ button.chip:active { transform: scale(0.95); }
 .lobby-list li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; background: #fff; animation: rise 300ms var(--spring) both; }
 .lobby-list li.empty { background: transparent; border: 2px dashed var(--line); }
 .lobby-list .pname { flex: 1; font-weight: 600; max-width: none; }
+.lobby-list .pname.mine { display: grid; gap: 1px; cursor: text; }
+.lobby-list .pname.mine em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--ink-2); }
+.name-edit { width: 100%; padding: 4px 8px; margin: -4px -8px; font: inherit; font-weight: 600; border: 2px solid transparent; border-radius: 9px; background: transparent; transition: border-color 120ms, background-color 120ms; }
+.name-edit:hover { background: rgba(61, 58, 70, 0.05); }
+.name-edit:focus { outline: none; border-color: var(--coral); background: #fff; }
 .lobby .row .btn { flex: 1; }
 .wait { margin: 0; text-align: center; }
 
@@ -354,7 +359,8 @@ button.chip:active { transform: scale(0.95); }
 .tip-owner { padding: 4px 10px 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 
 /* Game over */
-.over { position: absolute; inset: 0; display: none; place-items: center; background: rgba(61, 58, 70, 0.18); padding: 16px; }
+.over { position: absolute; inset: 0; display: none; place-items: center end; padding: 16px max(32px, calc(16px + var(--sar))) 16px 16px; pointer-events: none; }
+.over > * { pointer-events: auto; }
 .over.show { display: grid; animation: fadein 300ms ease both; }
 .over-card { width: min(400px, 100%); padding: 24px; display: grid; gap: 10px; text-align: center; animation: rise 520ms var(--spring) both; }
 .over-card h2 { margin: 0; font-size: 30px; color: var(--coral); }
@@ -379,6 +385,17 @@ button.chip:active { transform: scale(0.95); }
 @keyframes shake { 15%, 85% { translate: -2px 0; } 30%, 70% { translate: 4px 0; } 45%, 55% { translate: -6px 0; } }
 @keyframes barflash { 40% { scale: 1.03; } }
 @keyframes bounce { to { transform: translateY(-6px) rotate(-4deg); } }
+
+.chip.recenter { display: none; }
+.chip.recenter.show { display: inline-flex; animation: toastin 200ms var(--ease) both; }
+
+/* Desktop: player panels stack down the left edge, which is open sea from every camera angle */
+@media (min-width: 761px) {
+  .players, #ui.market-open[data-mode='game'] .players { left: calc(12px + var(--sal)); top: calc(64px + var(--sat)); transform: none; flex-direction: column; max-width: none; }
+  .pp { width: 196px; }
+  .pp.active { transform: translateX(4px) scale(1.03); }
+  .pp.active::after { left: auto; right: -9px; top: 50%; bottom: auto; transform: translateY(-50%) rotate(45deg); }
+}
 
 /* Phones */
 @media (max-width: 760px) {
@@ -407,6 +424,8 @@ button.chip:active { transform: scale(0.95); }
   .market-toggle { display: inline-block; flex: 0 0 auto !important; }
   .status { font-size: 16px; }
   .log { display: none; }
+  .over { place-items: end center; padding: 16px calc(12px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal)); }
+  .over-card { max-height: 52vh; overflow: auto; padding: 18px; }
   .toasts { top: auto; bottom: calc(150px + var(--sab)); }
   #ui.market-open[data-mode='game'] .toasts { left: 50%; }
   .market { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: min(66vh, 560px); border-radius: 24px 24px 0 0; transform: translateY(105%); padding-bottom: var(--sab); }

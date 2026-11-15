@@ -8,6 +8,8 @@ import type { Env } from './index';
 
 interface Meta {
   tokens: Record<string, PlayerId>;
+  /** Tokens of players the host removed; they may watch but not rejoin. */
+  banned?: string[];
   awaySince: Record<PlayerId, number>;
   /** When clients finish animating the latest broadcast. */
   readyAt: number;
@@ -50,7 +52,22 @@ export class Room extends DurableObject<Env> {
     if (!att?.you) return send(ws, { t: 'reject', nonce: msg.nonce, error: 'You are watching this game' });
     const r = apply(this.state, att.you, msg.action, rng);
     if (!r.ok) return send(ws, { t: 'reject', nonce: msg.nonce, error: r.error });
+    const removed = msg.action.t === 'kick' ? this.ban(msg.action.player) : [];
     await this.commit(r, att.you);
+    for (const sock of removed) send(sock, { t: 'welcome', you: null, state: this.state });
+  }
+
+  /** Forgets a removed player's seat tokens and turns their open sockets into spectators. */
+  private ban(pid: PlayerId): WebSocket[] {
+    const banned = (this.meta.banned ??= []);
+    for (const [token, id] of Object.entries(this.meta.tokens)) {
+      if (id !== pid) continue;
+      delete this.meta.tokens[token];
+      banned.push(token);
+    }
+    const socks = this.ctx.getWebSockets().filter((w) => (w.deserializeAttachment() as Attachment | null)?.you === pid);
+    for (const w of socks) w.serializeAttachment({ token: (w.deserializeAttachment() as Attachment).token, you: null } satisfies Attachment);
+    return socks;
   }
 
   async webSocketClose(ws: WebSocket) {
@@ -109,8 +126,8 @@ export class Room extends DurableObject<Env> {
     }
 
     const id = crypto.randomUUID().slice(0, 8);
-    const r = join(this.state, id, name);
-    if (r.ok) {
+    const r = this.meta.banned?.includes(token) ? null : join(this.state, id, name);
+    if (r?.ok) {
       this.meta.tokens[token] = id;
       ws.serializeAttachment({ token, you: id } satisfies Attachment);
       this.state = r.state;
@@ -233,6 +250,8 @@ function parseAction(a: unknown): Action | null {
       return { t: o.t };
     case 'kick':
       return typeof o.player === 'string' ? { t: 'kick', player: o.player } : null;
+    case 'rename':
+      return typeof o.name === 'string' && o.name.length <= 64 ? { t: 'rename', name: o.name } : null;
     case 'roll':
       return o.dice === 1 || o.dice === 2 ? { t: 'roll', dice: o.dice } : null;
     case 'build':

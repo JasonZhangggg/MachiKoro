@@ -117,6 +117,14 @@ describe('rules', () => {
     expect(r.ok && r.state.phase).toEqual({ t: 'over', winner: 'a' });
   });
 
+  it('lets humans rename themselves, cleaned and capped, but not bots', () => {
+    let s = twoPlayerGame();
+    s = act(s, 'b', { t: 'rename', name: '  Captain <b>Bea</b> the Bold of the Seven Seas ' });
+    expect(s.players[1].name).toBe('Captain bBeab th');
+    s = ok(apply(s, 'a', { t: 'rename', name: '' }, faces(1)));
+    expect(s.players[0].name).toBe('Sailor');
+  });
+
   it('never lets a roller end with zero coins after income', () => {
     let s = twoPlayerGame();
     s.players[0].coins = 0;

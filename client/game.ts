@@ -3,6 +3,7 @@ import { BUILDINGS, isLandmark, type CardId } from '../shared/cards';
 import { canBuild, costOf, diceAllowed, type Action, type GameEvent, type GameState, type Player, type PlayerId } from '../shared/game';
 import { EVENT_MS } from '../shared/timing';
 import { Connection, type NetStatus } from './net';
+import { sound } from './sound';
 import type { World } from './scene/world';
 import { SEAT_COLORS } from './scene/world';
 import type { Ui } from './ui/ui';
@@ -80,6 +81,7 @@ export class GameController {
           opts.onSpectatorAutostart();
           return;
         }
+        if (this.me && you === null) this.ui.toast('The host removed you. You are watching now.', 'error');
         this.me = you;
         this.reset(state);
         if (this.autoBots && you && state.hostId === you && state.phase.t === 'lobby') {
@@ -137,6 +139,7 @@ export class GameController {
     const allowed = diceAllowed(me);
     const n = dice && allowed.includes(dice) ? dice : (allowed[allowed.length - 1] as 1 | 2);
     this.world.dice.throw(this.world.diceFrom(me.id), this.world.diceSpots(me.id, n));
+    sound.dice();
     this.pending = { kind: 'roll', nonce: this.conn.act({ t: 'roll', dice: n }) };
     this.refresh();
   }
@@ -146,6 +149,7 @@ export class GameController {
     const ph = this.shown?.phase;
     if (!me || !this.canAct || ph?.t !== 'confirm') return this.nope();
     this.world.dice.throw(this.world.diceFrom(me.id), this.world.diceSpots(me.id, ph.dice.length));
+    sound.dice();
     this.pending = { kind: 'roll', nonce: this.conn.act({ t: 'reroll' }) };
     this.refresh();
   }
@@ -166,6 +170,7 @@ export class GameController {
     if (!s || !me || !this.canAct || s.phase.t !== 'build') return this.nope();
     const why = skipCheck ? null : canBuild(s, me, card);
     if (why) {
+      sound.error();
       this.ui.toast(why, 'error');
       this.ui.shake(card);
       return;
@@ -178,7 +183,7 @@ export class GameController {
     this.refresh();
   }
 
-  host(action: Extract<Action, { t: 'addBot' | 'kick' | 'start' | 'rematch' }>) {
+  host(action: Extract<Action, { t: 'addBot' | 'kick' | 'start' | 'rematch' | 'rename' }>) {
     this.conn.act(action);
   }
 
@@ -206,6 +211,7 @@ export class GameController {
       if (p.kind === 'roll') this.world.dice.fizzle();
       this.ui.shake(p.kind === 'build' ? p.card : null);
     }
+    sound.error();
     this.ui.toast(error, 'error');
     this.refresh();
   }
@@ -313,6 +319,8 @@ export class GameController {
     const s = this.shown!;
     applyBuild(s, pid, card, 1);
     this.ui.coinPop(pid, -cost);
+    if (isLandmark(card)) sound.landmark();
+    else sound.build();
     const isl = this.world.island(pid);
     if (!isl) return;
     this.syncIsland(pid, true);
@@ -375,10 +383,12 @@ export class GameController {
     rolled: async (e) => {
       const mine = this.pending?.kind === 'roll' && e.player === this.me;
       if (mine) this.pending = null;
+      else sound.dice();
       this.world.focus(e.player);
       const sum = e.dice.reduce((a, b) => a + b, 0);
       const spots = this.world.diceSpots(e.player, e.dice.length);
-      await Promise.race([this.world.dice.settle(e.dice, spots, this.world.diceFrom(e.player)), this.world.stage.tweens.wait(EVENT_MS.rolled - 80)]);
+      const settled = this.world.dice.settle(e.dice, spots, this.world.diceFrom(e.player)).then(() => sound.diceLand());
+      await Promise.race([settled, this.world.stage.tweens.wait(EVENT_MS.rolled - 80)]);
       this.ui.rollBanner(e.dice, this.name(e.player, true), e.reroll);
       this.ui.log(`${this.name(e.player, true)} ${e.reroll ? 'rerolled' : 'rolled'} ${e.dice.length > 1 ? `${e.dice.join(' + ')} = ${sum}` : sum}`);
     },
@@ -409,6 +419,7 @@ export class GameController {
           onLand: (i) => {
             if (!payee) return;
             payee.coins += parts[i];
+            sound.coin();
             if (i === 0) this.ui.coinPop(payee.id, e.amount);
             this.refresh();
           },
@@ -432,6 +443,7 @@ export class GameController {
       v1.y = 0;
       this.world.coins.fly({ from: v1.clone(), to: v2.clone(), count: 1, stagger: 0, dur: 420, onLand: () => {
         p.coins += 1;
+        sound.coin();
         this.ui.coinPop(p.id, 1);
         this.refresh();
       } });
@@ -467,8 +479,10 @@ export class GameController {
       s.phase = { t: 'roll' };
       this.world.setActive(e.player);
       this.world.focus(e.player);
-      this.world.stage.rig.releaseManual();
-      if (e.player === this.me) this.ui.toast('Your turn — roll the dice!', 'turn');
+      if (e.player === this.me) {
+        sound.turn();
+        this.ui.toast('Your turn — roll the dice!', 'turn');
+      }
     },
     won: (e) => {
       const isl = this.world.island(e.player);
@@ -477,6 +491,7 @@ export class GameController {
         this.world.fx.fireworks(isl.anchor(v1).clone(), 7);
         this.world.fx.confetti(isl.anchor(v1), 120, 1.2);
       }
+      sound.win();
       const s = this.shown!;
       s.phase = { t: 'over', winner: e.player };
       this.ui.log(`${this.name(e.player, true)} won!`);

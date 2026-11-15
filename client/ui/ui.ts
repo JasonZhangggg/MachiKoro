@@ -1,4 +1,5 @@
 import { BUILDINGS, BUILDING_IDS, LANDMARKS, LANDMARK_IDS, isLandmark, type CardId } from '../../shared/cards';
+import { sound } from '../sound';
 import { canBuild, costOf, diceAllowed, type Player, type PlayerId } from '../../shared/game';
 import type { ViewModel } from '../game';
 import { SEAT_COLORS } from '../scene/world';
@@ -16,9 +17,11 @@ export interface UiHandlers {
   preview(card: CardId | null): void;
   addBot(): void;
   kick(id: PlayerId): void;
+  rename(name: string): void;
   start(): void;
   rematch(): void;
   home(): void;
+  recenter(): void;
 }
 
 export type ToastTone = 'info' | 'good' | 'bad' | 'error' | 'big' | 'turn';
@@ -50,6 +53,8 @@ export class Ui {
   private homeName: HTMLInputElement;
   private homeCode: HTMLInputElement;
   private topbar: HTMLElement;
+  private recenterBtn: HTMLElement;
+  private muteBtn: HTMLElement;
   private roomChip: HTMLElement;
   private netDot: HTMLElement;
   private netText: HTMLElement;
@@ -59,6 +64,9 @@ export class Ui {
   private panelKey = '';
   private lobby: HTMLElement;
   private lobbyList: HTMLElement;
+  private lobbyName: HTMLInputElement;
+  /** Set when the player's name was picked for them, so the lobby asks them to choose one. */
+  promptName = false;
   private lobbyKey = '';
   private lobbyHost: HTMLElement;
   private lobbyWait: HTMLElement;
@@ -110,16 +118,28 @@ export class Ui {
     this.netDot = h('i', { class: 'dot' });
     this.netText = h('span', { class: 'net-text' });
     this.marketBtn = h('button', { class: 'chip', onclick: () => this.toggleMarket(), title: 'Market (M)' }, 'Market');
+    this.recenterBtn = h('button', { class: 'chip recenter', onclick: () => hnd.recenter(), title: 'Recenter camera (C)' }, '◎ Recenter');
+    this.muteBtn = h('button', { class: 'chip icon', onclick: () => this.toggleMute(), title: 'Sound on or off' });
+    this.renderMute();
     this.topbar = h('header', { class: 'topbar' },
       h('button', { class: 'chip icon', title: 'Leave to home', 'aria-label': 'Home', onclick: () => hnd.home() }, '⌂'),
       this.roomChip,
       h('span', { class: 'chip net' }, this.netDot, this.netText),
       h('span', { class: 'spacer' }),
+      this.recenterBtn,
+      this.muteBtn,
       this.marketBtn,
     );
     this.playersEl = h('div', { class: 'players' });
 
     this.lobbyList = h('ul', { class: 'lobby-list' });
+    this.lobbyName = h('input', { class: 'input name-edit', maxlength: '16', 'aria-label': 'Your name', autocomplete: 'nickname', enterkeyhint: 'done' }) as HTMLInputElement;
+    const commitName = () => {
+      const n = this.lobbyName.value.trim();
+      if (n) hnd.rename(n);
+    };
+    this.lobbyName.addEventListener('change', commitName);
+    this.lobbyName.addEventListener('keydown', (e) => e.key === 'Enter' && this.lobbyName.blur());
     this.addBotBtn = h('button', { class: 'btn', onclick: () => hnd.addBot() }, '+ Add bot');
     this.startBtn = h('button', { class: 'btn primary', 'data-act': 'start', onclick: () => hnd.start() }, 'Start game');
     this.lobbyHost = h('div', { class: 'row' }, this.addBotBtn, this.startBtn);
@@ -285,15 +305,25 @@ export class Ui {
     const s = v.state;
     const isHost = v.me !== null && s.hostId === v.me;
     setText(this.lobby.querySelector('.code-big')!, v.code);
-    const key = `${isHost}|${s.players.map((p) => `${p.id}:${p.connected}`).join(',')}`;
+    const me = s.players.find((p) => p.id === v.me);
+    if (me && document.activeElement !== this.lobbyName) this.lobbyName.value = me.name;
+    // Own name stays out of the key: rebuilding the list would steal focus from the name field mid-edit.
+    const key = `${isHost}|${s.players.map((p) => `${p.id}:${p.connected}:${p.id === v.me ? '' : p.name}`).join(',')}`;
     if (key !== this.lobbyKey) {
       this.lobbyKey = key;
       this.lobbyList.replaceChildren(...s.players.map((p) => h('li', { style: `--seat:${SEAT_COLORS[p.seat % SEAT_COLORS.length]}` },
         h('i', { class: 'seat' }),
-        h('span', { class: 'pname' }, p.name, p.id === v.me ? h('em', null, ' (you)') : null),
+        p.id === v.me
+          ? h('label', { class: 'pname mine' }, this.lobbyName, h('em', null, 'you · tap to rename'))
+          : h('span', { class: 'pname' }, p.name),
         h('span', { class: 'muted' }, [p.id === s.hostId ? 'Host' : '', p.isBot ? 'Bot' : '', !p.connected && !p.isBot ? 'Away' : ''].filter(Boolean).join(' · ')),
         isHost && p.id !== v.me ? h('button', { class: 'chip icon', 'aria-label': `Remove ${p.name}`, onclick: () => this.hnd.kick(p.id) }, '✕') : null,
       )), ...Array.from({ length: Math.max(0, 4 - s.players.length) }, () => h('li', { class: 'empty' }, h('i', { class: 'seat' }), h('span', { class: 'muted' }, 'Open seat'))));
+    }
+    if (me && this.promptName) {
+      this.promptName = false;
+      this.lobbyName.focus();
+      this.lobbyName.select();
     }
     toggle(this.lobbyHost, 'hidden', !isHost);
     toggle(this.lobbyWait, 'hidden', isHost);
@@ -483,11 +513,30 @@ export class Ui {
         h('button', { class: 'btn', onclick: () => this.hnd.home() }, 'Home'),
       ),
     ));
+    this.marketOpen = false;
     this.over.classList.add('show');
+    this.render(v);
+    this.updateInsets();
   }
 
   hideOver() {
     this.over.classList.remove('show');
+    this.updateInsets();
+  }
+
+  setManualCamera(on: boolean) {
+    toggle(this.recenterBtn, 'show', on);
+  }
+
+  private toggleMute() {
+    sound.setMuted(!sound.muted);
+    this.renderMute();
+  }
+
+  private renderMute() {
+    this.muteBtn.textContent = sound.muted ? '🔇' : '🔊';
+    this.muteBtn.setAttribute('aria-label', sound.muted ? 'Turn sound on' : 'Turn sound off');
+    this.muteBtn.setAttribute('aria-pressed', String(sound.muted));
   }
 
   /** Tells the camera how much of the screen the panels cover so the action stays centred in what's left. */
@@ -496,8 +545,13 @@ export class Ui {
     const mobile = isMobile();
     if (m === 'home') return this.onInsets(mobile ? 0 : -Math.min(260, window.innerWidth * 0.18), mobile ? window.innerHeight * 0.18 : 0);
     if (m !== 'game') return this.onInsets(0, 0);
-    if (mobile) return this.onInsets(0, this.marketOpen ? Math.min(window.innerHeight * 0.66, 560) / 2 : 30);
-    this.onInsets(this.marketOpen ? 176 : 0, 30);
+    const over = this.over.classList.contains('show');
+    if (mobile) {
+      if (over) return this.onInsets(0, window.innerHeight * 0.26);
+      return this.onInsets(0, this.marketOpen ? Math.min(window.innerHeight * 0.66, 560) / 2 : -24);
+    }
+    if (over) return this.onInsets(110, 20);
+    this.onInsets(this.marketOpen ? 76 : -100, 20);
   }
 
   toggleMarket(on = !this.marketOpen) {
@@ -531,7 +585,7 @@ export class Ui {
     if (e.key === 'Escape') {
       this.hideTooltip();
       if (this.marketOpen) this.toggleMarket(false);
-      this.over.classList.remove('show');
+      this.hideOver();
       return;
     }
     if (mode !== 'game' || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -557,6 +611,10 @@ export class Ui {
       case 'm':
       case 'M':
         this.toggleMarket();
+        break;
+      case 'c':
+      case 'C':
+        this.hnd.recenter();
         break;
     }
   }

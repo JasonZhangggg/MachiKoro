@@ -1,5 +1,5 @@
 const BASE = process.env.BASE ?? 'ws://localhost:8787';
-const code = process.argv[2] ?? Array.from({ length: 4 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
+let code = process.argv[2] ?? Array.from({ length: 4 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join('');
 
 function client(name, token) {
   const ws = new WebSocket(`${BASE}/ws/${code}`);
@@ -79,5 +79,18 @@ await b2.open; await b2.until((c) => c.you !== undefined);
 assert(b2.you === bId, 'reconnect with token restores seat');
 await a.until((c) => c.state.players.find((p) => p.id === bId)?.connected === true);
 assert(true, 'reconnect visible to others');
+code = code.slice(0, 3) + (code[3] === 'Z' ? 'A' : String.fromCharCode(code.charCodeAt(3) + 1));
+const host = client('Host', 'token-host-kick-1');
+await host.open; await host.until((c) => c.you !== undefined);
+const kicked = client('Kicked', 'token-kicked-12345');
+await kicked.open; await kicked.until((c) => c.you !== undefined);
+const kickedId = kicked.you;
+host.act({ t: 'kick', player: kickedId });
+await kicked.until((c) => c.you === null);
+assert(!host.state.players.some((p) => p.id === kickedId), 'kicked player is removed and told they are spectating');
+kicked.ws.close();
+const again = client('Kicked', 'token-kicked-12345');
+await again.open; await again.until((c) => c.you !== undefined);
+assert(again.you === null && again.state.players.length === 1, 'kicked player cannot rejoin by reconnecting');
 console.log('SMOKE PASS', code);
 process.exit(0);

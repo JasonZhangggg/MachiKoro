@@ -43,7 +43,8 @@ export type Action =
   | { t: 'reroll' }
   | { t: 'build'; card: CardId }
   | { t: 'pass' }
-  | { t: 'rematch' };
+  | { t: 'rematch' }
+  | { t: 'rename'; name: string };
 
 export type Source = PlayerId | 'bank';
 
@@ -308,6 +309,11 @@ export function apply(state: GameState, actor: PlayerId, action: Action, rng: Rn
       s.phase = { t: 'roll' };
       s.turn = 1;
       return done([{ t: 'started' }, { t: 'turn', player: s.players[s.current].id }]);
+    }
+    case 'rename': {
+      if (me.isBot) return fail('Bots keep their names');
+      me.name = cleanName(action.name);
+      return done([]);
     }
     case 'rematch': {
       if (ph.t !== 'over') return fail('Game is not over');

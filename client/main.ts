@@ -9,6 +9,7 @@ import { renderThumbs } from './scene/thumbs';
 import { World } from './scene/world';
 import { thumbs } from './ui/dom';
 import { Ui } from './ui/ui';
+import { sound } from './sound';
 
 const canvas = document.createElement('canvas');
 canvas.id = 'scene';
@@ -23,7 +24,9 @@ let autoBotsFor: string | null = null;
 const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => String.fromCharCode(65 + (b % 26))).join('');
 const NAMES = ['Captain', 'Skipper', 'Deckhand', 'Navigator', 'Bosun', 'Lookout'];
 const pickName = (n: string) => {
-  const name = n.trim() || savedName() || `${NAMES[Math.floor(Math.random() * NAMES.length)]}`;
+  const chosen = n.trim() || savedName();
+  const name = chosen || `${NAMES[Math.floor(Math.random() * NAMES.length)]}`;
+  if (!chosen) ui.promptName = true;
   saveName(name);
   ui.setName(name);
   return name;
@@ -52,12 +55,22 @@ const ui = new Ui({
   preview: (c) => game?.previewCard(c),
   addBot: () => game?.host({ t: 'addBot' }),
   kick: (id) => game?.host({ t: 'kick', player: id }),
+  rename: (n) => {
+    saveName(n);
+    ui.setName(n);
+    game?.host({ t: 'rename', name: n });
+  },
   start: () => game?.host({ t: 'start' }),
   rematch: () => game?.host({ t: 'rematch' }),
   home: () => {
     history.pushState(null, '', location.pathname);
     route();
   },
+  recenter: () => stage.rig.releaseManual(),
+});
+stage.rig.onManual = (on) => ui.setManualCamera(on);
+document.addEventListener('pointerdown', (e) => {
+  if ((e.target as Element).closest?.('button, .card')) sound.click();
 });
 ui.setName(savedName());
 ui.onInsets = (x, y) => stage.rig.setInsets(x, y);
