@@ -50,7 +50,6 @@ export interface ViewModel {
   pending: Pending['kind'] | null;
   status: NetStatus;
   latency: number;
-  lastRoll: { player: PlayerId; dice: number[] } | null;
 }
 
 /**
@@ -66,7 +65,6 @@ export class GameController {
   private pending: Pending | null = null;
   private conn: Connection;
   private status: NetStatus = 'connecting';
-  private lastRoll: ViewModel['lastRoll'] = null;
   private refreshQueued = false;
   private welcomed = false;
   private autoBots: boolean;
@@ -112,7 +110,6 @@ export class GameController {
       pending: this.pending?.kind ?? null,
       status: this.status,
       latency: this.conn.latency,
-      lastRoll: this.lastRoll,
     };
   }
 
@@ -299,7 +296,7 @@ export class GameController {
       const ph = s.phase;
       const dice = ph.t === 'build' || ph.t === 'confirm' ? ph.dice : null;
       this.world.dice.place(dice, cur && dice ? this.world.diceSpots(cur, dice.length) : []);
-      if (dice && cur) this.lastRoll = { player: cur, dice };
+      if (dice && cur) this.ui.rollBanner(dice, this.name(cur, true), false);
     }
     this.refresh();
   }
@@ -364,7 +361,7 @@ export class GameController {
     started: (_e, b) => {
       const s = structuredClone(b.state);
       this.shown = s;
-      this.lastRoll = null;
+      this.ui.rollBanner([], '', false);
       this.world.dice.place(null, []);
       this.ui.hideOver();
       this.world.syncPlayers(s.players, this.me, true);
@@ -379,7 +376,6 @@ export class GameController {
       const sum = e.dice.reduce((a, b) => a + b, 0);
       const spots = this.world.diceSpots(e.player, e.dice.length);
       await Promise.race([this.world.dice.settle(e.dice, spots, this.world.diceFrom(e.player)), this.world.stage.tweens.wait(EVENT_MS.rolled - 80)]);
-      this.lastRoll = { player: e.player, dice: e.dice };
       this.ui.rollBanner(e.dice, this.name(e.player, true), e.reroll);
       this.ui.log(`${this.name(e.player, true)} ${e.reroll ? 'rerolled' : 'rolled'} ${e.dice.length > 1 ? `${e.dice.join(' + ')} = ${sum}` : sum}`);
     },

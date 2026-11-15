@@ -389,10 +389,6 @@ export class IslandView {
     return this.body.localToWorld(out);
   }
 
-  lotHeight(card: CardId) {
-    return model(card).height;
-  }
-
   /** Where coins land: the middle of the island, a little above the ground. */
   anchor(out: THREE.Vector3): THREE.Vector3 {
     out.set(0, ISLAND_TOP + 0.4, 1.8);

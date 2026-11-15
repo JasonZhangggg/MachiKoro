@@ -166,7 +166,6 @@ button.chip:active { transform: scale(0.95); }
 .or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .home .row { justify-content: space-between; }
 .home .join { display: flex; gap: 8px; }
-.home.busy .home-card { opacity: 0.6; pointer-events: none; }
 
 #ui[data-mode='home'] > :not(.home) { display: none; }
 #ui:not([data-mode='home']) .home { display: none; }

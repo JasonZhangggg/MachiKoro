@@ -49,7 +49,6 @@ export class World {
   private hoverInfo: PickInfo | null = null;
   private hoverRing: THREE.Mesh;
   private previewIsland: IslandView | null = null;
-  private focusId: PlayerId | null = null;
   onHover: (info: PickInfo | null, x: number, y: number) => void = () => {};
   onTap: (info: PickInfo | null, x: number, y: number) => void = () => {};
   private showcase: IslandView | null = null;
@@ -157,14 +156,9 @@ export class World {
   focus(id: PlayerId, instant = false) {
     const isl = this.islands.get(id);
     if (!isl) return;
-    this.focusId = id;
     const a = isl.angle;
     const k = 0.8;
     this.stage.rig.focus(Math.sin(a) * RING_RADIUS * k, 1.2, Math.cos(a) * RING_RADIUS * k, a + CAM_AZ_OFFSET, instant);
-  }
-
-  get focused() {
-    return this.focusId;
   }
 
   preview(me: PlayerId | null, card: CardId | null) {

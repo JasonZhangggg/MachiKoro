@@ -218,10 +218,6 @@ export class Ui {
     }
   }
 
-  setBusyHome(on: boolean) {
-    toggle(this.home, 'busy', on);
-  }
-
   refreshThumbs() {
     for (const [id, els] of this.cards) {
       const t = els.root.querySelector<HTMLElement>('.thumb');
@@ -331,7 +327,6 @@ export class Ui {
     const turnKey = `${s.turn}:${cur?.id}`;
     if (turnKey !== this.lastTurnKey) {
       this.lastTurnKey = turnKey;
-      toggle(this.bar, 'mine', mine);
       this.bar.classList.remove('flash');
       void this.bar.offsetWidth;
       this.bar.classList.add('flash');
@@ -415,6 +410,7 @@ export class Ui {
   }
 
   rollBanner(dice: number[], who: string, reroll: boolean) {
+    if (!dice.length) return this.readout.replaceChildren();
     const sum = dice.reduce((a, b) => a + b, 0);
     this.readout.replaceChildren(
       h('span', { class: 'who' }, `${who}${reroll ? ' rerolled' : ''}`),
@@ -534,7 +530,7 @@ export class Ui {
     const mode = this.root.dataset.mode;
     if (e.key === 'Escape') {
       this.hideTooltip();
-      if (this.marketOpen && isMobile()) this.toggleMarket(false);
+      if (this.marketOpen) this.toggleMarket(false);
       this.over.classList.remove('show');
       return;
     }
