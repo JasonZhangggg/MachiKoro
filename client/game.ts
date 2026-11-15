@@ -26,6 +26,8 @@ type EventPlayers = { [K in GameEvent['t']]: EventPlayer<K> };
 
 /** Queue depth at which playback gives up animating and jumps to the newest state. */
 const MAX_BACKLOG = 2;
+/** Back-to-back payouts start this far apart instead of waiting for each other, so a busy roll unlocks the market sooner. */
+const INCOME_OVERLAP_MS = 260;
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -271,13 +273,14 @@ export class GameController {
 
   private async playBatch(b: Batch, gen: number) {
     const tw = this.world.stage.tweens;
-    for (const e of b.events) {
+    for (const [i, e] of b.events.entries()) {
       const t0 = tw.now;
       const play = this.players[e.t] as EventPlayer<typeof e.t>;
       const r = await play(e as never, b);
       if (gen !== this.gen) return;
       this.refresh();
-      const left = (r === 'early' ? 120 : EVENT_MS[e.t]) - (tw.now - t0);
+      const overlaps = e.t === 'income' && b.events[i + 1]?.t === 'income';
+      const left = (r === 'early' ? 120 : overlaps ? INCOME_OVERLAP_MS : EVENT_MS[e.t]) - (tw.now - t0);
       if (left > 0) await tw.wait(left);
       if (gen !== this.gen) return;
     }

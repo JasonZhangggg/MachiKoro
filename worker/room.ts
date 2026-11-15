@@ -181,7 +181,7 @@ export class Room extends DurableObject<Env> {
   private broadcast(msg: ServerMsg, skip?: WebSocket) {
     const data = JSON.stringify(msg);
     for (const ws of this.ctx.getWebSockets()) {
-      if (ws === skip) continue;
+      if (ws === skip || !ws.deserializeAttachment()) continue;
       try {
         ws.send(data);
       } catch {
