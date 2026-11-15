@@ -321,6 +321,12 @@ export class IslandView {
       }
     }
 
+    if (anim && n > prev && prev >= 3) {
+      this.pulse(card);
+      this.lotWorld(card, tmpV);
+      this.fx.dust(tmpV, 10, L.lot.r * 0.6);
+    }
+
     if (n >= 2) {
       L.badge.material = badgeMat(n);
       L.badge.visible = true;

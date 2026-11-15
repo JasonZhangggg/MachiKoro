@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const BASE = process.env.BASE ?? 'http://localhost:8790';
-const GAMEOVER_MS = Number(process.env.E2E_GAMEOVER_MS ?? 420_000);
+const GAMEOVER_MS = Number(process.env.E2E_GAMEOVER_MS ?? 720_000);
 const OUT = 'test-results';
 mkdirSync(OUT, { recursive: true });
 
@@ -253,20 +253,29 @@ try {
   const fpsIdle = await fps(a.page, 3000);
   console.log(`fps idle (bots playing): ${fpsIdle}; pixelRatio ${await a.page.evaluate(() => window.__hl.pixelRatio)}`);
 
-  // Back to the bots-only game to see it end
+  await a.ctx.close();
+
+  // Watch the bots-only game end as a spectator (reconnecting as its host would make the server wait on us again)
   const wait = Math.max(0, GAMEOVER_MS - (Date.now() - bgLeftAt));
-  const bgp = await bg.ctx.newPage();
-  bgp.on('pageerror', (e) => errors.push(`bg: ${e.message}`));
-  await bgp.goto(`${BASE}/#${bgCode}`);
+  const watcher = await open({ width: 1280, height: 800 }, 'bg-watch');
+  await watcher.page.goto(`${BASE}/#${bgCode}`);
   try {
-    const end = await until(bgp, (v) => v.phase === 'over' && !v.busy, wait, 'game over');
-    await bgp.waitForTimeout(1800);
+    await until(watcher.page, (v) => v.phase === 'over' && !v.busy, wait, 'game over');
+    await watcher.page.waitForTimeout(2500);
+    await shot(watcher.page, '10-game-over-spectator');
+    ok(await watcher.page.isVisible('.over.show'), 'spectator sees the game-over panel');
+    await watcher.ctx.close();
+    const bgp = await bg.ctx.newPage();
+    bgp.on('pageerror', (e) => errors.push(`bg: ${e.message}`));
+    await bgp.goto(`${BASE}/#${bgCode}`);
+    const end = await until(bgp, (v) => v.phase === 'over' && !v.busy, 20_000, 'host sees game over');
+    await bgp.waitForTimeout(1200);
     await shot(bgp, '10-game-over');
     ok(await bgp.isVisible('.over.show'), `game over panel shown (winner ${end.players.find((p) => p.id === end.winner)?.name})`);
     ok(await bgp.isVisible('[data-act=rematch]'), 'host sees Rematch');
   } catch (e) {
     console.log(`game over not reached within ${GAMEOVER_MS} ms (${e.message.slice(0, 120)})`);
-    await shot(bgp, '10-late-game');
+    await shot(watcher.page, '10-late-game');
   }
 } finally {
   if (errors.length) {
