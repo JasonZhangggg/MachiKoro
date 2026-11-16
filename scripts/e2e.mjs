@@ -38,7 +38,7 @@ const view = (page) => page.evaluate(() => {
   return {
     me: v.me, busy: v.busy, phase: s.phase.t, turn: s.turn, seq: s.seq, code: v.code,
     current: s.players[s.current]?.id ?? null,
-    players: s.players.map((p) => ({ id: p.id, name: p.name, coins: p.coins, bot: p.isBot, b: Object.values(p.buildings).reduce((a, n) => a + n, 0), l: Object.values(p.landmarks).filter(Boolean).length })),
+    players: s.players.map((p) => ({ id: p.id, name: p.name, coins: p.coins, bot: p.isBot, b: Object.values(p.buildings).reduce((a, n) => a + n, 0), l: p.landmarks.length })),
     winner: s.phase.t === 'over' ? s.phase.winner : null,
   };
 });
@@ -66,15 +66,33 @@ const fps = (page, ms = 5000) => page.evaluate((ms) => new Promise((r) => {
 
 const shot = (page, name) => page.screenshot({ path: `${OUT}/${name}.png` });
 
+/** Plays through Version 2's opening build rounds: on our turns, build the first affordable card or skip. */
+async function playSetup(page) {
+  for (;;) {
+    const v = await until(page, (v) => !v.busy && (v.phase !== 'setup' || v.current === v.me), 60_000, 'setup turn');
+    if (v.phase !== 'setup') return;
+    const buyable = page.locator('.card[data-state=buy]');
+    if (await buyable.count()) await buyable.first().click();
+    else await page.locator('[data-act=pass]').click();
+    await until(page, (x) => x.seq > v.seq, 15_000, 'setup build lands');
+  }
+}
+
 /** Plays one of our turns through the UI. Returns what we did. */
 async function playTurn(page) {
   await until(page, (v) => !v.busy && v.current === v.me && v.phase === 'roll', 60_000, 'our roll phase');
   const roll2 = page.locator('[data-act=roll2]:visible');
   await ((await roll2.count()) ? roll2 : page.locator('[data-act=roll1]')).click();
-  let v = await until(page, (v) => !v.busy && (v.current !== v.me || v.phase === 'build' || v.phase === 'confirm'), 30_000, 'after roll');
+  let v = await until(page, (v) => !v.busy && (v.current !== v.me || v.phase === 'build' || v.phase === 'confirm' || v.phase === 'choose'), 30_000, 'after roll');
   if (v.current === v.me && v.phase === 'confirm') {
     await page.locator('[data-act=keep]').click();
-    v = await until(page, (v) => !v.busy && (v.current !== v.me || v.phase === 'build'), 30_000, 'after keep');
+    v = await until(page, (v) => !v.busy && (v.current !== v.me || v.phase === 'build' || v.phase === 'choose'), 30_000, 'after keep');
+  }
+  while (v.current === v.me && v.phase === 'choose') {
+    const seq0 = v.seq;
+    const rob = page.locator('[data-act=rob]:visible');
+    await ((await rob.count()) ? rob.first() : page.locator('[data-act=skip]:visible').first()).click();
+    v = await until(page, (x) => !x.busy && x.seq > seq0, 30_000, 'after choice');
   }
   if (v.current !== v.me || v.phase !== 'build') return 'skipped';
   const buyable = page.locator('.card[data-state=buy]');
@@ -142,6 +160,8 @@ try {
   ok(start.players.filter((p) => p.bot).length === 2, `Play vs bots created room ${code} with 2 bots and started`);
   ok((await a.page.evaluate(() => location.hash)) === `#${code}`, 'room code is in the URL');
 
+  await playSetup(a.page);
+  ok(true, 'played the three opening build rounds through the market');
   await until(a.page, (v) => !v.busy && v.current === v.me && v.phase === 'roll', 60_000, 'first own turn');
   const turnBefore = await view(a.page);
   const activeBefore = await a.page.locator('.pp.active .pname').textContent();
@@ -166,7 +186,7 @@ try {
         const optimistic = await a.page.evaluate(() => {
           window.__hl.forceBuild('observatory');
           const s = window.__hl.view.state;
-          return s.players.find((p) => p.id === window.__hl.view.me).landmarks.observatory;
+          return s.players.find((p) => p.id === window.__hl.view.me).landmarks.includes('observatory');
         });
         ok(optimistic === true, 'unaffordable build is shown optimistically before the server answers');
         const rolledBack = await until(a.page, (x) => x.players.find((p) => p.id === x.me).l === 0 && !x.busy, 10_000, 'rollback');
@@ -218,14 +238,17 @@ try {
   await until(a.page, (v) => !v.busy && v.current === v.me, 90_000, 'our turn again (camera on our island)');
   await a.page.waitForTimeout(1500);
   const pt = await a.page.evaluate(() => {
-    const p = window.__hl.lotScreen(window.__hl.view.me, 'bakery');
-    return { ...p, onCanvas: document.elementFromPoint(p.x, p.y)?.id === 'scene' };
+    const s = window.__hl.view.state;
+    const me = s.players.find((p) => p.id === window.__hl.view.me);
+    const card = Object.keys(me.buildings).find((b) => me.buildings[b] > 0);
+    const p = window.__hl.lotScreen(window.__hl.view.me, card);
+    return { ...p, card, onCanvas: !!p && document.elementFromPoint(p.x, p.y)?.id === 'scene' };
   });
-  ok(pt.onCanvas, 'our Bakehouse is on screen and not covered by UI');
+  ok(pt.onCanvas, `our ${pt.card} is on screen and not covered by UI`);
   await a.page.mouse.move(pt.x - 30, pt.y - 30);
   await a.page.mouse.move(pt.x, pt.y, { steps: 4 });
   await a.page.waitForFunction(() => document.querySelector('.tooltip.show'), null, { timeout: 5000 }).catch(() => {});
-  ok(await a.page.isVisible('.tooltip.show >> text=Bakehouse'), 'hovering the Bakehouse on our island shows its card');
+  ok(await a.page.isVisible('.tooltip.show .face'), `hovering our ${pt.card} on the island shows its card`);
   await shot(a.page, '06b-tooltip');
   await a.page.mouse.move(5, 400);
 
@@ -236,6 +259,7 @@ try {
   await shot(m.page, '07-home-mobile');
   await m.page.click('[data-act=bots]');
   await until(m.page, (v) => v.phase !== 'lobby', 20_000, 'mobile game start');
+  await playSetup(m.page);
   await until(m.page, (v) => !v.busy && v.current === v.me && v.phase === 'roll', 60_000, 'mobile own turn');
   await m.page.waitForTimeout(400);
   await shot(m.page, '08-midgame-mobile');

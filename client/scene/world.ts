@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { BUILDING_IDS, LANDMARK_IDS, type CardId } from '../../shared/cards';
+import { BUILDING_IDS, LANDMARK_IDS, type BuildingId, type CardId } from '../../shared/cards';
 import type { Player, PlayerId } from '../../shared/game';
 import { C, Geo, box, cyl, jitter, dodeca, paintByFacing, seaShadowDisc, vcMaterial } from './geo';
-import { RING_RADIUS } from './layout';
+import { ISLAND_RADIUS, ISLAND_TOP, RING_RADIUS } from './layout';
 import { Finale, type FinaleHooks } from './finale';
 import { addAmbient } from './ambient';
 import { Coins } from './coins';
@@ -11,7 +11,7 @@ import { Fx } from './fx';
 import { IslandView, type PickInfo } from './island';
 import { Stage } from './stage';
 
-export const SEAT_COLORS = ['#ef7f6a', '#5aa7d6', '#f0b941', '#9b82d4'];
+export const SEAT_COLORS = ['#ef7f6a', '#5aa7d6', '#f0b941', '#9b82d4', '#5fbf8a'];
 
 const CAM_EL = 0.6;
 const CAM_AZ_OFFSET = 0.62;
@@ -37,11 +37,15 @@ function raftGeometry(): THREE.BufferGeometry {
 }
 
 /** The whole 3D board: islands in a ring around the bank raft, dice, coins and effects. */
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -ISLAND_TOP);
+const tapAt = new THREE.Vector3();
+
 export class World {
   readonly fx: Fx;
   private finale: Finale;
   readonly dice: Dice;
   readonly coins: Coins;
+  private ring = RING_RADIUS;
   private islands = new Map<PlayerId, IslandView>();
   private list: IslandView[] = [];
   private proxies: THREE.Mesh[] = [];
@@ -78,6 +82,9 @@ export class World {
       tap: (x, y, touch) => {
         const info = this.pick(x, y);
         if (touch) this.setHover(info, x, y);
+        // Clicking anywhere on someone's island (a building or bare sand) flies the camera over to it.
+        const isl = info?.island ?? this.islandAt(x, y);
+        if (isl && this.islands.get(isl.playerId) === isl) this.viewIsland(isl.playerId);
         this.onTap(info, x, y);
       },
     };
@@ -98,8 +105,9 @@ export class World {
     this.proxies = [];
     const isl = new IslandView(this.stage, this.fx, '__showcase', SEAT_COLORS[0]);
     isl.place(0, RING_RADIUS, 0, false);
-    const counts: Partial<Record<CardId, number>> = { lighthouse: 1, windmill: 1, market: 1, kelp: 2, bakery: 1, tavern: 1, store: 1, pines: 1, boat: 1, orchard: 1, goats: 2, chowder: 1, fruitstand: 1, workshop: 1 };
-    for (const [id, n] of Object.entries(counts)) isl.setCount(id as CardId, n, false);
+    const counts: Partial<Record<BuildingId, number>> = { kelp: 2, bakery: 1, tavern: 1, store: 1, pines: 1, orchard: 1, flowers: 1, chowder: 1, florist: 1, workshop: 1, berries: 1, oysters: 1 };
+    for (const [id, n] of Object.entries(counts)) isl.setCount(id as BuildingId, n, false);
+    isl.setLandmarks(['windmill', 'lighthouse', 'market'], false);
     this.stage.scene.add(isl.root);
     this.showcase = isl;
     this.stage.rig.focus(0, 1.2, RING_RADIUS, 0.4, true);
@@ -119,13 +127,15 @@ export class World {
   syncPlayers(players: Player[], me: PlayerId | null, animate: boolean) {
     const seen = new Set<PlayerId>();
     const n = players.length;
+    // Five islands need a wider ring so their offshore lots don't meet.
+    this.ring = n > 4 ? RING_RADIUS + 2 : RING_RADIUS;
     const meIdx = Math.max(0, players.findIndex((p) => p.id === me));
     players.forEach((p, i) => {
       seen.add(p.id);
       const slot = (i - meIdx + n) % n;
       const a = (slot / Math.max(n, 1)) * Math.PI * 2;
       let isl = this.islands.get(p.id);
-      const x = Math.sin(a) * RING_RADIUS, z = Math.cos(a) * RING_RADIUS;
+      const x = Math.sin(a) * this.ring, z = Math.cos(a) * this.ring;
       if (!isl) {
         isl = new IslandView(this.stage, this.fx, p.id, SEAT_COLORS[p.seat % SEAT_COLORS.length]);
         isl.place(x, z, a, false);
@@ -149,7 +159,7 @@ export class World {
     const isl = this.islands.get(p.id);
     if (!isl) return;
     for (const id of BUILDING_IDS) isl.setCount(id, p.buildings[id], animate);
-    for (const id of LANDMARK_IDS) isl.setCount(id, p.landmarks[id] ? 1 : 0, animate);
+    isl.setLandmarks(p.landmarks, animate);
   }
 
   setActive(id: PlayerId | null) {
@@ -161,7 +171,16 @@ export class World {
     if (!isl) return;
     const a = isl.angle;
     const k = 0.8;
-    this.stage.rig.focus(Math.sin(a) * RING_RADIUS * k, 1.2, Math.cos(a) * RING_RADIUS * k, a + CAM_AZ_OFFSET, instant);
+    this.stage.rig.focus(Math.sin(a) * this.ring * k, 1.2, Math.cos(a) * this.ring * k, a + CAM_AZ_OFFSET, instant);
+  }
+
+  /** Flies the camera to a player's island and holds it there until the user recenters or the hold times out. */
+  viewIsland(id: PlayerId) {
+    const isl = this.islands.get(id);
+    if (!isl) return;
+    const a = isl.angle;
+    const k = 0.8;
+    this.stage.rig.viewAt(Math.sin(a) * this.ring * k, 1.2, Math.cos(a) * this.ring * k, a + CAM_AZ_OFFSET);
   }
 
   preview(me: PlayerId | null, card: CardId | null) {
@@ -243,10 +262,27 @@ export class World {
   diceFrom(roller: PlayerId): THREE.Vector3 {
     const isl = this.islands.get(roller);
     const a = isl ? isl.angle : 0;
-    return new THREE.Vector3(Math.sin(a) * (RING_RADIUS - 6), 3.2, Math.cos(a) * (RING_RADIUS - 6));
+    return new THREE.Vector3(Math.sin(a) * (this.ring - 6), 3.2, Math.cos(a) * (this.ring - 6));
+  }
+
+  /** The island under a screen point, found by where the pointer ray meets the island tops. */
+  private islandAt(x: number, y: number): IslandView | null {
+    const c = this.stage.canvas.getBoundingClientRect();
+    this.ndc.set(((x - c.left) / c.width) * 2 - 1, -((y - c.top) / c.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.ndc, this.stage.camera);
+    const hit = this.raycaster.ray.intersectPlane(groundPlane, tapAt);
+    if (!hit) return null;
+    let best: IslandView | null = null, bestD = ISLAND_RADIUS + 0.8;
+    for (const isl of this.list) {
+      const d = Math.hypot(hit.x - isl.root.position.x, hit.z - isl.root.position.z);
+      if (d < bestD) [best, bestD] = [isl, d];
+    }
+    return best;
   }
 
   pick(x: number, y: number): PickInfo | null {
+    // Landmark lots come and go as they're built, so gather the pick targets fresh.
+    this.proxies = this.list.flatMap((i) => i.proxies);
     if (!this.proxies.length) return null;
     const c = this.stage.canvas.getBoundingClientRect();
     this.ndc.set(((x - c.left) / c.width) * 2 - 1, -((y - c.top) / c.height) * 2 + 1);

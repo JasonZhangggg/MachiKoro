@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { isBuilding, isLandmark } from '../shared/cards';
 import { botAction } from '../shared/bot';
-import { apply, join, leave, newGame, setConnected, type Action, type GameState, type PlayerId, type Result } from '../shared/game';
+import { apply, join, leave, newGame, setConnected, upgrade, type Action, type GameState, type PlayerId, type Result } from '../shared/game';
 import type { ClientMsg, ServerMsg } from '../shared/protocol';
 import { AWAY_AUTOPLAY_MS, BOT_THINK_MS, IDLE_AUTOPLAY_MS, LOBBY_DROP_MS, NUDGE_COOLDOWN_MS, playbackMs } from '../shared/timing';
 import type { Env } from './index';
@@ -32,7 +32,8 @@ export class Room extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      this.state = (await ctx.storage.get<GameState>('state')) ?? newGame();
+      const saved = await ctx.storage.get<GameState>('state');
+      this.state = saved ? upgrade(saved) : newGame();
       this.meta = (await ctx.storage.get<Meta>('meta')) ?? this.meta;
     });
   }
@@ -255,22 +256,34 @@ function parseClientMsg(raw: string | ArrayBuffer): ClientMsg | null {
 function parseAction(a: unknown): Action | null {
   if (!a || typeof a !== 'object') return null;
   const o = a as Record<string, unknown>;
+  const str = (v: unknown): v is string => typeof v === 'string' && v.length <= 64;
   switch (o.t) {
     case 'addBot':
     case 'start':
     case 'keep':
     case 'reroll':
+    case 'skip':
     case 'pass':
     case 'rematch':
       return { t: o.t };
+    case 'version':
+      return o.version === 'v1' || o.version === 'v2' ? { t: 'version', version: o.version } : null;
     case 'kick':
-      return typeof o.player === 'string' ? { t: 'kick', player: o.player } : null;
+      return str(o.player) ? { t: 'kick', player: o.player } : null;
     case 'rename':
-      return typeof o.name === 'string' && o.name.length <= 64 ? { t: 'rename', name: o.name } : null;
+      return str(o.name) ? { t: 'rename', name: o.name } : null;
     case 'roll':
       return o.dice === 1 || o.dice === 2 ? { t: 'roll', dice: o.dice } : null;
     case 'build':
-      return typeof o.card === 'string' && (isBuilding(o.card) || isLandmark(o.card)) ? { t: 'build', card: o.card } : null;
+      return str(o.card) && (isBuilding(o.card) || isLandmark(o.card)) ? { t: 'build', card: o.card } : null;
+    case 'rob':
+      return str(o.target) ? { t: 'rob', target: o.target } : null;
+    case 'swap':
+      return str(o.target) && str(o.give) && str(o.take) && isBuilding(o.give) && isBuilding(o.take)
+        ? { t: 'swap', target: o.target, give: o.give, take: o.take }
+        : null;
+    case 'give':
+      return str(o.card) && isBuilding(o.card) ? { t: 'give', card: o.card } : null;
     default:
       return null;
   }

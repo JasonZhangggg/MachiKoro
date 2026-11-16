@@ -4,10 +4,15 @@ import type { GameEvent } from './game';
 export const EVENT_MS: Record<GameEvent['t'], number> = {
   joined: 300,
   left: 200,
+  version: 0,
   started: 900,
   rolled: 1200,
-  income: 900,
-  driftwood: 500,
+  income: 1250,
+  bonus: 1000,
+  pooled: 1400,
+  swapped: 1600,
+  gave: 1400,
+  skipped: 250,
   built: 1400,
   passed: 250,
   extraTurn: 700,
@@ -26,4 +31,9 @@ export const BOT_THINK_MS = 650;
 export const AWAY_AUTOPLAY_MS = 20_000;
 export const IDLE_AUTOPLAY_MS = 90_000;
 export const LOBBY_DROP_MS = 30_000;
-export const NUDGE_COOLDOWN_MS = 8_000;
+/** The server drops nudges closer together than this from one sender. */
+export const NUDGE_COOLDOWN_MS = 420;
+/** The client fires at most this often; presses in between queue one more, so mashing keeps a steady beat. */
+export const NUDGE_EVERY_MS = 500;
+/** Nudges closer together than this count as one streak: the combo and the pitch keep climbing. */
+export const NUDGE_STREAK_MS = 2600;

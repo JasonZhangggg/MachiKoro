@@ -1,4 +1,4 @@
-import { BUILDINGS, LANDMARKS, isLandmark, type CardId, type Kind } from '../../shared/cards';
+import { ICONS, cardName, isLandmark, type CardId, type Icon, type Kind, type Ruleset } from '../../shared/cards';
 
 type Child = Node | string | number | null | undefined | false;
 
@@ -66,37 +66,57 @@ export function dieFace(n: number, cls = ''): HTMLElement {
   return wrap;
 }
 
+/** When each colour of card fires. */
 export const KIND_LABEL: Record<Kind | 'landmark', string> = {
-  tide: 'Tide · anyone’s roll',
-  shop: 'Shop · your roll',
-  tavern: 'Tavern · rival’s roll',
-  grand: 'Grand · your roll',
+  tide: 'anyone’s roll',
+  shop: 'your roll',
+  tavern: 'rivals’ rolls',
+  grand: 'your roll',
   landmark: 'Landmark',
 };
 
-export const kindOf = (id: CardId): Kind | 'landmark' => (isLandmark(id) ? 'landmark' : BUILDINGS[id].kind);
-export const nameOf = (id: CardId) => (isLandmark(id) ? LANDMARKS[id].name : BUILDINGS[id].name);
-export const blurbOf = (id: CardId) => (isLandmark(id) ? LANDMARKS[id].blurb : BUILDINGS[id].blurb);
-export const rollsOf = (id: CardId): readonly number[] => (isLandmark(id) ? [] : BUILDINGS[id].rolls);
+/** A small tag naming a card type, e.g. "☕ Restaurant". */
+export const typeTag = (icon: Icon, cls = '') => h('span', { class: `type ${cls}`, 'data-icon': icon }, h('i', null, ICONS[icon].emoji), ICONS[icon].name);
+export const iconOf = (r: Ruleset, id: CardId): Icon | null => (isLandmark(id) ? null : r.buildings[id]?.icon ?? null);
+
+export const kindOf = (r: Ruleset, id: CardId): Kind | 'landmark' => (isLandmark(id) ? 'landmark' : r.buildings[id]?.kind ?? 'tide');
+export const nameOf = (id: CardId) => cardName(id);
+export const blurbOf = (r: Ruleset, id: CardId) => (isLandmark(id) ? r.landmarks[id]?.blurb : r.buildings[id]?.blurb) ?? '';
+export const rollsOf = (r: Ruleset, id: CardId): readonly number[] => (isLandmark(id) ? [] : r.buildings[id]?.rolls ?? []);
+
+/** What kind of landmark this is, in Version 2's terms: when it acts and for whom. */
+export function landmarkLabel(r: Ruleset, id: CardId): string {
+  const d = isLandmark(id) ? r.landmarks[id] : undefined;
+  if (!d || r.version === 'v1') return 'Landmark';
+  return `Landmark · ${d.timing === 'now' ? 'when built' : 'ongoing'}${d.scope === 'all' ? ' · everyone' : ''}`;
+}
 
 export const coin = (n: number | string, cls = '') => h('span', { class: `coin ${cls}` }, h('i'), String(n));
 
 export const thumbs = new Map<CardId, string>();
 
-/** Builds the shared card face used in the market and in tooltips. */
-export function cardFace(id: CardId, cost: number): HTMLElement {
-  const kind = kindOf(id);
+/** Builds the shared card face used in the market and in tooltips. `cost` is the price shown in the corner. */
+export function cardFace(r: Ruleset, id: CardId, cost: number): HTMLElement {
+  const kind = kindOf(r, id);
   const img = h('div', { class: 'thumb' });
   const src = thumbs.get(id);
   if (src) img.style.backgroundImage = `url(${src})`;
+  const tiers = isLandmark(id) && r.version === 'v2' ? r.landmarks[id]?.costs : undefined;
+  const showTiers = tiers && new Set(tiers).size > 1;
+  const icon = iconOf(r, id);
+  const affects = isLandmark(id) ? r.landmarks[id]?.affects ?? [] : [];
   return h('div', { class: `face kind-${kind}` },
     h('div', { class: 'face-top' },
-      h('span', { class: 'rolls' }, rollsOf(id).map((n) => dieFace(n))),
+      h('span', { class: 'rolls' }, rollsOf(r, id).map((n) => dieFace(n))),
       coin(cost, 'cost'),
     ),
     img,
     h('div', { class: 'name' }, nameOf(id)),
-    h('div', { class: 'kind' }, KIND_LABEL[kind]),
-    h('div', { class: 'blurb' }, blurbOf(id)),
+    kind === 'landmark'
+      ? h('div', { class: 'kind' }, landmarkLabel(r, id))
+      : h('div', { class: 'kind' }, icon ? typeTag(icon) : null, h('span', { class: 'when' }, KIND_LABEL[kind])),
+    h('div', { class: 'blurb' }, blurbOf(r, id)),
+    affects.length ? h('div', { class: 'affects' }, h('span', null, 'Affects'), affects.map((a) => typeTag(a))) : null,
+    showTiers ? h('div', { class: 'tiers', title: 'Price as your 1st, 2nd and 3rd landmark' }, tiers.map((c, i) => h('span', { 'data-tier': String(i) }, String(c)))) : null,
   );
 }

@@ -44,7 +44,7 @@ await b.until((c) => c.rejects.length > 0);
 assert(b.rejects[0] === 'Only the host can start', 'non-host start rejected');
 
 a.act({ t: 'start' });
-await a.until((c) => c.state.phase.t === 'roll');
+await a.until((c) => c.state.phase.t !== 'lobby');
 assert(true, 'game started');
 
 const late = client('Late', 'token-late-12345');
@@ -65,7 +65,13 @@ while (seen.size < 3 || botTurns < 2) {
   const me = humans.find((h) => h.you === cur.id);
   const before = s.seq;
   if (me) {
-    const act = s.phase.t === 'roll' ? { t: 'roll', dice: 1 } : s.phase.t === 'confirm' ? { t: 'keep' } : { t: 'pass' };
+    const rival = s.players.find((p) => p.id !== cur.id);
+    const act = s.phase.t === 'setup' ? { t: 'pass' }
+      : s.phase.t === 'give' ? { t: 'give', card: Object.keys(s.players[s.current].buildings).find((b) => s.players[s.current].buildings[b] > 0) }
+      : s.phase.t === 'roll' ? { t: 'roll', dice: 1 }
+      : s.phase.t === 'confirm' ? { t: 'keep' }
+      : s.phase.t === 'choose' ? (s.phase.card === 'customs' ? { t: 'rob', target: rival.id } : { t: 'skip' })
+      : { t: 'pass' };
     me.act(act);
   } else botTurns += s.phase.t === 'roll' ? 1 : 0;
   await a.until((c) => c.state.seq > before);

@@ -1,4 +1,4 @@
-import type { CardId } from '../../shared/cards';
+import type { BuildingId } from '../../shared/cards';
 
 /** Island-local frame: +z faces away from the central raft (towards the default camera), y=0 is sea level. */
 export const ISLAND_TOP = 0.7;
@@ -13,37 +13,58 @@ export interface Lot {
   water?: true;
 }
 
-const B = 1.0;
-const L = 1.2;
+const B = 0.9;
+/** Landmark lots: also the footprint landmark models are scaled to. */
+export const LANDMARK_R = 1.1;
+/** Hex-grid spacing for building lots: neighbours just touch. */
+const DX = 1.8, DZ = 1.56;
 
-export const LOTS: Record<CardId, Lot> = {
-  lighthouse: { x: -3.5, z: -3.6, r: L },
-  market: { x: -1.2, z: -4.5, r: L },
-  windmill: { x: 1.2, z: -4.5, r: L },
-  observatory: { x: 3.5, z: -3.6, r: L },
+/** Landmarks take these spots along the back of the island in the order they are built. */
+export const LANDMARK_SLOTS: readonly Lot[] = [
+  { x: -1.2, z: -4.75, r: LANDMARK_R },
+  { x: 1.2, z: -4.75, r: LANDMARK_R },
+  { x: -3.5, z: -3.75, r: LANDMARK_R },
+  { x: 3.5, z: -3.75, r: LANDMARK_R },
+];
 
-  pines: { x: -4.2, z: -1.4, r: B },
-  quarry: { x: -2.1, z: -1.4, r: B },
-  festival: { x: 0, z: -1.4, r: B },
-  customs: { x: 2.1, z: -1.4, r: B },
-  cannery: { x: 4.2, z: -1.4, r: B },
+/** One lot per establishment. Cards used by both versions sit in the middle; version-only ones fill the edges. */
+export const LOTS: Record<BuildingId, Lot> = {
+  pines: { x: -1.5 * DX, z: -DZ, r: B },
+  festival: { x: -0.5 * DX, z: -DZ, r: B },
+  exchange: { x: 0.5 * DX, z: -DZ, r: B },
+  customs: { x: 1.5 * DX, z: -DZ, r: B },
+  tollhouse: { x: 0, z: -2 * DZ, r: B },
 
-  orchard: { x: -4.4, z: 0.75, r: B },
-  tavern: { x: -2.2, z: 0.75, r: B },
-  fruitstand: { x: 0, z: 0.75, r: B },
-  chowder: { x: 2.2, z: 0.75, r: B },
-  workshop: { x: 4.4, z: 0.75, r: B },
+  quarry: { x: -2 * DX, z: 0, r: B },
+  orchard: { x: -DX, z: 0, r: B },
+  fruitstand: { x: 0, z: 0, r: B },
+  creamery: { x: DX, z: 0, r: B },
+  workshop: { x: 2 * DX, z: 0, r: B },
 
-  goats: { x: -2.4, z: 2.95, r: B },
-  bakery: { x: -0.3, z: 2.95, r: B },
-  store: { x: 1.8, z: 2.95, r: B },
+  goats: { x: -1.5 * DX, z: DZ, r: B },
+  tavern: { x: -0.5 * DX, z: DZ, r: B },
+  chowder: { x: 0.5 * DX, z: DZ, r: B },
+  store: { x: 1.5 * DX, z: DZ, r: B },
 
-  kelp: { x: -5.6, z: 5.6, r: B, water: true },
-  boat: { x: 4.75, z: 6.3, r: B, water: true },
+  bakery: { x: -DX, z: 2 * DZ, r: B },
+
+  flowers: { x: -2.5 * DX, z: -DZ, r: B },
+  berries: { x: 2.5 * DX, z: -DZ, r: B },
+  florist: { x: -2.5 * DX, z: DZ, r: B },
+  barley: { x: 2.5 * DX, z: DZ, r: B },
+  warehouse: { x: -2 * DX, z: 2 * DZ, r: B },
+  oysters: { x: 0, z: 2 * DZ, r: B },
+  crabroll: { x: DX, z: 2 * DZ, r: B },
+  cidery: { x: 2 * DX, z: 2 * DZ, r: B },
+
+  kelp: { x: -5.6, z: 5.6, r: 1.0, water: true },
 };
 
 /** Decorative scenery that must stay clear of every lot (checked by tests/layout.test.ts). */
 export const DOCK = { x: 3.15, z0: 5.0, z1: 8.4, w: 1.0 };
+
+/** The gold ring on the sand where coins land. */
+export const COIN_PAD = { x: 0.3, z: 5.0, r: 0.5 };
 
 /** Open sand where the winner's missile silo rises at game over. */
 export const SILO = { x: -1.1, z: 4.95, r: 0.62 };
@@ -54,7 +75,7 @@ export const DECOR_PINES: readonly { x: number; z: number; r: number; h: number 
   { x: -2.2, z: -5.9, r: 0.42, h: 1.7 },
   { x: 0.0, z: -6.0, r: 0.4, h: 2.1 },
   { x: 2.3, z: -5.85, r: 0.38, h: 1.6 },
-  { x: 5.5, z: -2.2, r: 0.42, h: 1.8 },
+  { x: 5.6, z: -3.0, r: 0.42, h: 1.8 },
   { x: 5.9, z: 0.0, r: 0.36, h: 1.4 },
   { x: -5.9, z: 1.2, r: 0.38, h: 1.5 },
 ];

@@ -162,12 +162,34 @@ class Sound {
     this.hiss(0.9, 0.9, 500, 0, 'lowpass');
   }
 
-  nudge() {
-    for (const at of [0, 0.16]) {
-      this.tone(330, 0.11, 0.3, at, 'triangle', 200);
-      this.hiss(0.05, 0.3, 900, at, 'lowpass');
+  /** Semitone steps for a nudge streak, capped at an octave so mashing builds without getting shrill. */
+  private semis(step: number) {
+    return 2 ** (Math.min(Math.max(step, 0), 12) / 12);
+  }
+
+  /** The sender's press: a quick rising blip. */
+  nudgeTap(step = 0) {
+    const k = this.semis(step);
+    this.tone(380 * k, 0.09, 0.07, 0, 'square', 760 * k);
+    this.tone(1200 * k, 0.14, 0.11, 0.03, 'sine');
+    this.hiss(0.04, 0.12, 2400, 0, 'highpass');
+  }
+
+  /** The nudged player's doorbell: a knock and a two-strike bell that climbs with the streak. */
+  nudge(step = 0) {
+    const k = this.semis(step);
+    this.tone(150, 0.08, 0.3, 0, 'triangle', 90);
+    this.hiss(0.05, 0.22, 900, 0, 'lowpass');
+    for (const at of [0.02, 0.19]) {
+      this.tone(1319 * k, 0.6, 0.16, at, 'sine');
+      this.tone(3300 * k, 0.18, 0.04, at, 'sine');
+      this.tone(660 * k, 0.45, 0.08, at, 'triangle');
     }
-    this.tone(988, 0.3, 0.1, 0.36);
+  }
+
+  /** What everyone else hears: a faint ding. */
+  nudgeFar(step = 0) {
+    this.tone(1319 * this.semis(step), 0.3, 0.035, 0, 'sine');
   }
 
   click() {

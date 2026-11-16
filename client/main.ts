@@ -1,6 +1,6 @@
 import './style.css';
 import { Vector3 } from 'three';
-import { BUILDING_IDS, LANDMARK_IDS, LANDMARKS, isLandmark, type CardId } from '../shared/cards';
+import { BUILDING_IDS, LANDMARK_IDS, isLandmark, type CardId } from '../shared/cards';
 import { ROOM_CODE } from '../shared/protocol';
 import { GameController } from './game';
 import { saveName, savedName } from './net';
@@ -49,6 +49,11 @@ const ui = new Ui({
   },
   roll: (d) => game?.roll(d),
   keep: () => game?.keep(),
+  rob: (t) => game?.rob(t),
+  swap: (t, give, take) => game?.swap(t, give, take),
+  give: (c) => game?.give(c),
+  skip: () => game?.skip(),
+  setVersion: (version) => game?.host({ t: 'version', version }),
   reroll: () => game?.reroll(),
   pass: () => game?.pass(),
   build: (c) => game?.build(c),
@@ -67,6 +72,8 @@ const ui = new Ui({
     route();
   },
   recenter: () => stage.rig.releaseManual(),
+  viewIsland: (id) => world.viewIsland(id),
+  pan: (dx, dy) => stage.rig.panBy(dx, dy),
   nudge: () => game?.nudge(),
 });
 stage.rig.onManual = (on) => ui.setManualCamera(on);
@@ -83,7 +90,7 @@ world.onHover = (info, x, y) => {
   if (!info || !v) return ui.hideTooltip();
   const owner = v.state.players.find((p) => p.id === info.island.playerId);
   if (!owner) return ui.hideTooltip();
-  const count = isLandmark(info.card) ? (owner.landmarks[info.card] ? 1 : 0) : owner.buildings[info.card];
+  const count = isLandmark(info.card) ? (owner.landmarks.includes(info.card) ? 1 : 0) : owner.buildings[info.card];
   ui.showTooltip(info.card, owner.id === v.me ? 'You' : owner.name, count, x, y);
 };
 world.onTap = (info) => {
@@ -131,6 +138,7 @@ declare global {
   }
 }
 window.__hl = {
+  ui,
   stage,
   world,
   get view() {
@@ -156,5 +164,4 @@ window.__hl = {
   get pixelRatio() {
     return stage.pixelRatio;
   },
-  landmarks: LANDMARKS,
 };

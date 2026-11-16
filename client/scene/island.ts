@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { BUILDING_IDS, LANDMARK_IDS, isLandmark, type CardId } from '../../shared/cards';
+import { BUILDING_IDS, isLandmark, type CardId, type LandmarkId } from '../../shared/cards';
 import { REDUCED_MOTION, easeInOutCubic, mulberry32, pop, springOut } from '../anim';
 import { C, Geo, box, cyl, dodeca, jitter, paintByFacing, seaShadowDisc, vcMaterial } from './geo';
-import { COPY_LAYOUT, DECOR_PINES, DOCK, ISLAND_TOP, LOTS, type Lot } from './layout';
+import { COIN_PAD, COPY_LAYOUT, DECOR_PINES, DOCK, ISLAND_TOP, LANDMARK_SLOTS, LOTS, type Lot } from './layout';
 import { model, pine } from './models';
 import type { Fx } from './fx';
 import type { Stage } from './stage';
 
-export const ALL_CARDS: readonly CardId[] = [...LANDMARK_IDS, ...BUILDING_IDS];
+/** Every fixed lot on the island: one per establishment, plus the landmark spots along the back. */
+const ALL_LOTS: readonly Lot[] = [...BUILDING_IDS.map((id) => LOTS[id]), ...LANDMARK_SLOTS];
 
 const TOP_R = 6.75;
 const BOTTOM_R = 7.4;
@@ -78,7 +79,6 @@ function seaShadow() {
 const shallowGeo = new THREE.CircleGeometry(9.2, 36).rotateX(-Math.PI / 2);
 const waveGeo = new THREE.RingGeometry(0.965, 1, 56).rotateX(-Math.PI / 2);
 const lotRingGeo = new THREE.RingGeometry(0.86, 1, 40).rotateX(-Math.PI / 2);
-const blueprintMat = new THREE.MeshLambertMaterial({ color: '#eef8ff', transparent: true, opacity: 0.32, depthWrite: false });
 const ghostMat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, depthWrite: false, emissive: '#d8f4ff', emissiveIntensity: 0.55 });
 const beamMat = new THREE.MeshBasicMaterial({ color: '#fff4c2', transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, fog: false });
 const proxyMat = new THREE.MeshBasicMaterial();
@@ -148,12 +148,11 @@ function rubbleGeometry(): THREE.BufferGeometry {
   if (rubbleGeo) return rubbleGeo;
   const g = new Geo();
   const rnd = mulberry32(7);
-  for (const id of ALL_CARDS) {
-    const L = LOTS[id];
+  for (const [k, L] of ALL_LOTS.entries()) {
     if (L.water) continue;
     for (let i = 0; i < 3; i++) {
       const a = rnd() * Math.PI * 2, r = rnd() * L.r * 0.7;
-      g.add(jitter(dodeca(0.16 + rnd() * 0.18), 0.05, i + id.length), rnd() > 0.5 ? '#4b4650' : '#6d6670', [L.x + Math.cos(a) * r, ISLAND_TOP + 0.08, L.z + Math.sin(a) * r], [rnd() * 3, rnd() * 3, 0], [1, 0.6, 1]);
+      g.add(jitter(dodeca(0.16 + rnd() * 0.18), 0.05, i + k), rnd() > 0.5 ? '#4b4650' : '#6d6670', [L.x + Math.cos(a) * r, ISLAND_TOP + 0.08, L.z + Math.sin(a) * r], [rnd() * 3, rnd() * 3, 0], [1, 0.6, 1]);
     }
     g.add(box(0.09, 0.09, L.r * 1.1), '#3d3a46', [L.x, ISLAND_TOP + 0.05, L.z], [0.15, rnd() * 3, 0.1]);
     g.add(new THREE.CircleGeometry(L.r * 0.8, 9).rotateX(-Math.PI / 2), '#8a7764', [L.x, ISLAND_TOP + 0.015, L.z]);
@@ -190,6 +189,11 @@ export class IslandView {
   private wreckTws: ReturnType<Stage['tweens']['add']>[] = [];
   private rubble: THREE.Mesh;
   private smokeIn = 0;
+  private joltTw: ReturnType<Stage['tweens']['add']> | null = null;
+  /** The gold ring on the sand where coins land, and how brightly it is flashing (0..1). */
+  private pad: THREE.Mesh;
+  private padMat: THREE.MeshBasicMaterial;
+  private padFlash = 0;
 
   constructor(private stage: Stage, private fx: Fx, readonly playerId: string, seatColor: string) {
     this.seatColor = new THREE.Color(seatColor);
@@ -219,7 +223,14 @@ export class IslandView {
     this.flag.castShadow = true;
     this.body.add(this.flag);
 
-    for (const id of ALL_CARDS) this.makeLot(id);
+    for (const id of BUILDING_IDS) this.makeLot(id, LOTS[id]);
+
+    this.padMat = new THREE.MeshBasicMaterial({ color: '#f2c14e', transparent: true, opacity: 0.55, depthWrite: false });
+    const padGeo = new THREE.RingGeometry(COIN_PAD.r * 0.72, COIN_PAD.r, 40).rotateX(-Math.PI / 2);
+    this.pad = new THREE.Mesh(padGeo, this.padMat);
+    this.pad.position.set(COIN_PAD.x, ISLAND_TOP + 0.03, COIN_PAD.z);
+    this.pad.renderOrder = 2;
+    this.body.add(this.pad);
 
     this.gem = new THREE.Mesh(gemGeo, new THREE.MeshLambertMaterial({ color: seatColor, emissive: seatColor, emissiveIntensity: 0.35, flatShading: true }));
     this.gem.position.set(DOCK.x + 0.42, 3.1, DOCK.z1 - 0.1);
@@ -240,8 +251,7 @@ export class IslandView {
     this.body.add(this.ghostRing);
   }
 
-  private makeLot(id: CardId) {
-    const lot = LOTS[id];
+  private makeLot(id: CardId, lot: Lot) {
     const y = lot.water ? 0 : ISLAND_TOP;
     const group = new THREE.Group();
     group.position.set(lot.x, y, lot.z);
@@ -259,12 +269,34 @@ export class IslandView {
     badge.scale.set(0.85, 0.5, 1);
     badge.position.set(lot.r * 0.55, m.height * 0.62 + 0.45, lot.r * 0.55);
     group.add(badge);
-    let blueprint: THREE.Mesh | null = null;
-    if (isLandmark(id)) {
-      blueprint = new THREE.Mesh(m.geo, blueprintMat);
-      group.add(blueprint);
+    this.lots.set(id, { id, lot, y, group, copies: [], count: 0, badge, blueprint: null, spinner: null, proxy, pulseTw: null });
+  }
+
+  private dropLot(id: CardId) {
+    const L = this.lots.get(id);
+    if (!L) return;
+    this.setCount(id, 0, false);
+    L.group.removeFromParent();
+    L.proxy.removeFromParent();
+    this.proxies.splice(this.proxies.indexOf(L.proxy), 1);
+    this.lots.delete(id);
+  }
+
+  /** Landmarks built so far, in order: each takes the next spot along the back of the island. */
+  private landmarkOrder: LandmarkId[] = [];
+
+  setLandmarks(list: readonly LandmarkId[], animate: boolean) {
+    const keeps = this.landmarkOrder.every((l, i) => list[i] === l);
+    if (!keeps) {
+      for (const l of this.landmarkOrder) this.dropLot(l);
+      this.landmarkOrder = [];
     }
-    this.lots.set(id, { id, lot, y, group, copies: [], count: 0, badge, blueprint, spinner: null, proxy, pulseTw: null });
+    for (let i = this.landmarkOrder.length; i < list.length && i < LANDMARK_SLOTS.length; i++) {
+      const l = list[i];
+      this.makeLot(l, LANDMARK_SLOTS[i]);
+      this.landmarkOrder.push(l);
+      this.setCount(l, 1, animate);
+    }
   }
 
   count(card: CardId) {
@@ -404,27 +436,43 @@ export class IslandView {
       this.ghostRing.visible = false;
       return;
     }
-    const L = this.lots.get(card)!;
+    const built = this.lots.get(card);
+    const lot = built?.lot ?? (isLandmark(card) ? LANDMARK_SLOTS[Math.min(this.landmarkOrder.length, LANDMARK_SLOTS.length - 1)] : LOTS[card]);
+    const count = built?.count ?? 0;
+    const y = lot.water ? 0 : ISLAND_TOP;
     const m = model(card);
-    const shown = Math.min(L.count + 1, 3);
+    const shown = Math.min(count + 1, 3);
     const slot = COPY_LAYOUT[shown][shown - 1];
     this.ghost.geometry = m.geo;
-    this.ghostY = L.y;
-    this.ghost.position.set(L.lot.x + slot.x * L.lot.r, L.y + 0.08, L.lot.z + slot.z * L.lot.r);
-    this.ghost.scale.setScalar(L.count >= 3 ? 0.46 : slot.s);
-    this.ghost.visible = !isLandmark(card) || L.count === 0;
-    this.ghostRing.position.set(L.lot.x, L.y + 0.04, L.lot.z);
-    this.ghostRing.scale.setScalar(L.lot.r * 1.12);
+    this.ghostY = y;
+    this.ghost.position.set(lot.x + slot.x * lot.r, y + 0.08, lot.z + slot.z * lot.r);
+    this.ghost.scale.setScalar(count >= 3 ? 0.46 : slot.s);
+    this.ghost.visible = !isLandmark(card) || count === 0;
+    this.ghostRing.position.set(lot.x, y + 0.04, lot.z);
+    this.ghostRing.scale.setScalar(lot.r * 1.12);
     this.ghostRing.visible = true;
   }
 
+  /** World position of a card's lot, or of the island's middle for a landmark this island hasn't built. */
   lotWorld(card: CardId, out: THREE.Vector3): THREE.Vector3 {
-    const L = this.lots.get(card)!;
+    const L = this.lots.get(card);
+    if (!L) return this.anchor(out);
     out.set(L.lot.x, L.y, L.lot.z);
     return this.body.localToWorld(out);
   }
 
-  /** Where coins land: the middle of the island, a little above the ground. */
+  /** Where coins land and leave from: the gold ring on the sand. */
+  coinSpot(out: THREE.Vector3): THREE.Vector3 {
+    out.set(COIN_PAD.x, ISLAND_TOP + 0.12, COIN_PAD.z);
+    return this.body.localToWorld(out);
+  }
+
+  /** A coin just landed on the ring: flash it and give it a little bounce. */
+  coinLanded() {
+    this.padFlash = 1;
+  }
+
+  /** The middle of the island, a little above the ground: where camera framing and big effects aim. */
   anchor(out: THREE.Vector3): THREE.Vector3 {
     out.set(0, ISLAND_TOP + 0.4, 1.8);
     return this.body.localToWorld(out);
@@ -461,6 +509,25 @@ export class IslandView {
       b.position.y = -5 * (1 - springOut(t, 0.3));
       b.rotation.z = 0.08 * Math.sin(t * 9) * (1 - t);
     }, null, delay);
+  }
+
+  /** A nudge: the island hops and rocks, harder as the streak grows. */
+  jolt(power = 1) {
+    if (REDUCED_MOTION || this.rubble.visible || this.body.position.y < -0.3) return;
+    if (this.joltTw) this.stage.tweens.cancel(this.joltTw);
+    const b = this.body;
+    const k = Math.min(1 + power * 0.15, 2.2);
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    this.joltTw = this.stage.tweens.add(520, (t) => {
+      const fade = (1 - t) * (1 - t);
+      b.position.y = Math.sin(Math.min(t * 3, 1) * Math.PI) * 0.35 * k;
+      b.rotation.z = dir * Math.sin(t * 22) * 0.045 * k * fade;
+      b.rotation.x = Math.sin(t * 17 + 1) * 0.03 * k * fade;
+    }, () => {
+      b.position.y = 0;
+      b.rotation.set(0, 0, 0);
+      this.joltTw = null;
+    });
   }
 
   /** Adds a temporary prop (the missile silo) to the island's moving body. */
@@ -537,11 +604,18 @@ export class IslandView {
   }
 
   update(dt: number, time: number) {
+    if (this.padFlash > 0 || this.padMat.opacity !== 0.55) {
+      this.padFlash = Math.max(0, this.padFlash - dt * 2.6);
+      const f = this.padFlash;
+      this.padMat.opacity = 0.55 + 0.45 * f;
+      this.padMat.color.setRGB(0.95 + 0.05 * f, 0.76 + 0.24 * f, 0.31 + 0.5 * f);
+      this.pad.scale.setScalar(1 + 0.22 * Math.sin(f * Math.PI));
+    }
     if (this.rubble.visible && !REDUCED_MOTION) {
       this.smokeIn -= dt;
       if (this.smokeIn <= 0) {
         this.smokeIn = 0.55 + Math.random() * 0.4;
-        const L = LOTS[ALL_CARDS[Math.floor(Math.random() * ALL_CARDS.length)]];
+        const L = ALL_LOTS[Math.floor(Math.random() * ALL_LOTS.length)];
         this.fx.smoke(this.body.localToWorld(burnAt.set(L.x, ISLAND_TOP, L.z)), 2);
         this.fx.embers(burnAt);
       }
@@ -583,6 +657,8 @@ export class IslandView {
     this.root.removeFromParent();
     for (const w of this.waves) w.mat.dispose();
     this.shallowMat.dispose();
+    this.padMat.dispose();
+    this.pad.geometry.dispose();
     (this.ghostRing.material as THREE.Material).dispose();
     (this.gem.material as THREE.Material).dispose();
     this.flag.geometry.dispose();

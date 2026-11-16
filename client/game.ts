@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { BUILDINGS, isLandmark, type CardId } from '../shared/cards';
-import { canBuild, costOf, diceAllowed, type Action, type GameEvent, type GameState, type Player, type PlayerId } from '../shared/game';
-import { EVENT_MS, STEAL_LEAD_MS, eventMs } from '../shared/timing';
+import { isLandmark, type BuildingId, type CardId } from '../shared/cards';
+import { bdef, canBuild, diceAllowed, priceOf, type Action, type GameEvent, type GameState, type Player, type PlayerId } from '../shared/game';
+import { EVENT_MS, NUDGE_STREAK_MS, STEAL_LEAD_MS, eventMs } from '../shared/timing';
 import { Connection, type NetStatus } from './net';
 import { sound } from './sound';
 import type { World } from './scene/world';
@@ -28,17 +28,25 @@ type EventPlayers = { [K in GameEvent['t']]: EventPlayer<K> };
 /** Queue depth at which playback gives up animating and jumps to the newest state. */
 const MAX_BACKLOG = 2;
 /** Back-to-back payouts start this far apart instead of waiting for each other, so a busy roll unlocks the market sooner. */
-const INCOME_OVERLAP_MS = 260;
+const INCOME_OVERLAP_MS = 380;
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 
-function applyBuild(s: GameState, pid: PlayerId, card: CardId, sign: 1 | -1) {
+/** Applies (or with sign -1 undoes) a build on the display model, before the server confirms it. */
+function applyBuild(s: GameState, pid: PlayerId, card: CardId, cost: number, sign: 1 | -1) {
   const p = s.players.find((x) => x.id === pid);
   if (!p) return;
-  p.coins -= sign * costOf(card);
-  if (isLandmark(card)) p.landmarks[card] = sign > 0;
-  else {
+  p.coins -= sign * cost;
+  if (isLandmark(card)) {
+    if (sign > 0 && !p.landmarks.includes(card)) {
+      p.landmarks.push(card);
+      s.landmarkRow = s.landmarkRow.filter((l) => l !== card);
+    } else if (sign < 0) {
+      p.landmarks = p.landmarks.filter((l) => l !== card);
+      if (s.version === 'v2' && !s.landmarkRow.includes(card)) s.landmarkRow.push(card);
+    }
+  } else {
     p.buildings[card] += sign;
     s.supply[card] -= sign;
   }
@@ -141,7 +149,7 @@ export class GameController {
   roll(dice?: 1 | 2) {
     const me = this.meP;
     if (!me || !this.canAct || this.shown!.phase.t !== 'roll') return this.nope();
-    const allowed = diceAllowed(me);
+    const allowed = diceAllowed(this.shown!, me);
     const n = dice && allowed.includes(dice) ? dice : (allowed[allowed.length - 1] as 1 | 2);
     this.world.dice.throw(this.world.diceFrom(me.id), this.world.diceSpots(me.id, n));
     sound.whoosh();
@@ -164,23 +172,44 @@ export class GameController {
     this.send({ t: 'keep' });
   }
 
+  give(card: BuildingId) {
+    if (!this.canAct || this.shown?.phase.t !== 'give') return this.nope();
+    this.send({ t: 'give', card });
+  }
+
+  rob(target: PlayerId) {
+    if (!this.canAct || this.shown?.phase.t !== 'choose') return this.nope();
+    this.send({ t: 'rob', target });
+  }
+
+  swap(target: PlayerId, give: BuildingId, take: BuildingId) {
+    if (!this.canAct || this.shown?.phase.t !== 'choose') return this.nope();
+    this.send({ t: 'swap', target, give, take });
+  }
+
+  skip() {
+    if (!this.canAct || this.shown?.phase.t !== 'choose') return this.nope();
+    this.send({ t: 'skip' });
+  }
+
   pass() {
-    if (!this.canAct || this.shown?.phase.t !== 'build') return this.nope();
+    const t = this.shown?.phase.t;
+    if (!this.canAct || (t !== 'build' && t !== 'setup')) return this.nope();
     this.send({ t: 'pass' });
   }
 
   /** `skipCheck` sends the build even if the local rules say no; only the e2e test uses it, to exercise rollback. */
   build(card: CardId, skipCheck = false) {
     const s = this.shown, me = this.meP;
-    if (!s || !me || !this.canAct || s.phase.t !== 'build') return this.nope();
-    const why = skipCheck ? null : canBuild(s, me, card);
+    if (!s || !me || !this.canAct || (s.phase.t !== 'build' && s.phase.t !== 'setup')) return this.nope();
+    const why = skipCheck ? null : s.phase.t === 'setup' && isLandmark(card) ? 'Only establishments in the opening rounds' : canBuild(s, me, card);
     if (why) {
       sound.error();
       this.ui.toast(why, 'error');
       this.ui.shake(card);
       return;
     }
-    const cost = costOf(card);
+    const cost = priceOf(s, me, card);
     const nonce = this.conn.act({ t: 'build', card });
     this.pending = { kind: 'build', nonce, card, cost };
     this.world.preview(this.me, null);
@@ -188,7 +217,7 @@ export class GameController {
     this.refresh();
   }
 
-  host(action: Extract<Action, { t: 'addBot' | 'kick' | 'start' | 'rematch' | 'rename' }>) {
+  host(action: Extract<Action, { t: 'addBot' | 'kick' | 'start' | 'rematch' | 'rename' | 'version' }>) {
     this.conn.act(action);
   }
 
@@ -205,14 +234,35 @@ export class GameController {
     this.conn.nudge();
   }
 
+  /** Streak length per sender→target pair, so a mashed nudge climbs in pitch and size for everyone watching. */
+  private nudgeStreaks = new Map<string, { count: number; at: number }>();
+
   private nudged(from: PlayerId, to: PlayerId) {
-    if (to === this.me) {
-      sound.nudge();
-      this.ui.toast(`${this.name(from, true)} nudged you. It’s your turn!`, 'turn');
-      this.ui.shake(null);
-    } else {
-      this.ui.log(`${this.name(from, true)} nudged ${this.name(to)}`);
+    const key = `${from}>${to}`;
+    const now = performance.now();
+    const prev = this.nudgeStreaks.get(key);
+    const count = prev && now - prev.at < NUDGE_STREAK_MS ? prev.count + 1 : 1;
+    this.nudgeStreaks.set(key, { count, at: now });
+    const step = count - 1;
+
+    const isl = this.world.island(to);
+    if (isl) {
+      isl.jolt(count);
+      isl.anchor(v1);
+      this.world.fx.ring(v1, this.seatColor(from), 3 + Math.min(count, 10) * 0.35, 0.5);
+      this.world.fx.sparkle(v1, 6 + Math.min(count, 12));
+      this.ui.nudgeAt(this.world.screenOf(v1.clone().setY(v1.y + 3.2)), count);
     }
+    this.ui.nudgePanel(to, count);
+
+    if (to === this.me) {
+      sound.nudge(step);
+      const who = this.name(from, true);
+      this.ui.nudgedMe(count > 1 ? `${who} is nudging you ×${count}! It’s your turn.` : `${who} nudged you. It’s your turn!`, count);
+    } else if (from !== this.me) {
+      sound.nudgeFar(step);
+    }
+    if (count === 1) this.ui.log(`${this.name(from, true)} nudged ${this.name(to)}`);
   }
 
   private nope() {
@@ -224,7 +274,7 @@ export class GameController {
     if (p && p.nonce === nonce) {
       this.pending = null;
       if (p.kind === 'build' && this.shown && this.me) {
-        applyBuild(this.shown, this.me, p.card, -1);
+        applyBuild(this.shown, this.me, p.card, p.cost, -1);
         this.syncIsland(this.me, true);
       }
       if (p.kind === 'roll') this.world.dice.fizzle();
@@ -324,14 +374,14 @@ export class GameController {
   private snap(state: GameState, hard: boolean) {
     const s = structuredClone(state);
     const p = this.pending;
-    if (p?.kind === 'build' && this.me && (p.confirmedSeq === undefined || s.seq < p.confirmedSeq)) applyBuild(s, this.me, p.card, 1);
+    if (p?.kind === 'build' && this.me && (p.confirmedSeq === undefined || s.seq < p.confirmedSeq)) applyBuild(s, this.me, p.card, p.cost, 1);
     this.shown = s;
     this.world.syncPlayers(s.players, this.me, false);
     const cur = s.phase.t === 'lobby' ? null : (s.players[s.current]?.id ?? null);
     this.world.setActive(cur);
     if (hard) {
       const ph = s.phase;
-      const dice = ph.t === 'build' || ph.t === 'confirm' ? ph.dice : null;
+      const dice = ph.t === 'build' || ph.t === 'confirm' || ph.t === 'choose' ? ph.dice : null;
       this.world.dice.place(dice, cur && dice ? this.world.diceSpots(cur, dice.length) : []);
       if (dice && cur) this.ui.rollBanner(dice, this.name(cur, true), false);
     }
@@ -345,7 +395,7 @@ export class GameController {
 
   private showBuild(pid: PlayerId, card: CardId, cost: number) {
     const s = this.shown!;
-    applyBuild(s, pid, card, 1);
+    applyBuild(s, pid, card, cost, 1);
     this.lastBuildAt = this.world.stage.tweens.now;
     this.ui.coinPop(pid, -cost);
     if (isLandmark(card)) sound.landmark();
@@ -407,7 +457,9 @@ export class GameController {
       this.ui.hideOver();
       this.world.syncPlayers(s.players, this.me, true);
       for (const p of s.players) this.world.syncBuildings(p, true);
-      this.ui.toast('Set sail! First to build all four landmarks wins.', 'big');
+      this.ui.toast(s.version === 'v2'
+        ? 'Set sail! Three opening build rounds, then roll. First to three landmarks wins.'
+        : 'Set sail! First to build all four landmarks wins.', 'big');
       this.ui.log('The game began');
     },
     rolled: async (e) => {
@@ -425,14 +477,14 @@ export class GameController {
       const isl = this.world.island(e.to);
       if (!isl) return;
       isl.pulse(e.card, this.seatColor(e.to));
-      const from = e.from === 'bank' ? this.world.bankPos(v1) : this.world.island(e.from)?.anchor(v1);
-      const to = isl.anchor(v2);
+      const from = e.from === 'bank' ? this.world.bankPos(v1) : this.world.island(e.from)?.coinSpot(v1);
+      const to = isl.coinSpot(v2);
       if (!from) return;
       const n = Math.min(e.amount, 6);
       const parts = Array.from({ length: n }, (_, i) => Math.floor(e.amount / n) + (i < e.amount % n ? 1 : 0));
       const payer = e.from === 'bank' ? null : this.player(e.from);
       const payee = this.player(e.to);
-      const cardName = BUILDINGS[e.card].name;
+      const cardName = nameOf(e.card);
       const landAt = to.clone();
       const fromAt = from.clone();
       const steal = e.from !== 'bank';
@@ -443,8 +495,8 @@ export class GameController {
           from: from.clone(),
           to: to.clone(),
           count: n,
-          stagger: n > 1 ? Math.min(80, 240 / (n - 1)) : 0,
-          dur: 600,
+          stagger: n > 1 ? Math.min(120, 380 / (n - 1)) : 0,
+          dur: 900,
           onLaunch: (i) => {
             if (!payer) return;
             payer.coins -= parts[i];
@@ -458,11 +510,12 @@ export class GameController {
           onLand: (i) => {
             if (!payee) return;
             payee.coins += parts[i];
+            isl.coinLanded();
             sound.coin();
             if (i === 0) {
               this.ui.coinPop(payee.id, e.amount);
               this.ui.floatAt(this.world.screenOf(landAt.clone().setY(landAt.y + 2.6)), e.amount, cardName);
-              this.world.fx.ring(landAt, '#f2c14e', 2.6, 0.55);
+              this.world.fx.ring(landAt, '#f2c14e', 1.6, 0.6);
             }
             this.world.fx.sparkle(landAt, 6);
             this.refresh();
@@ -477,30 +530,102 @@ export class GameController {
           },
         });
       }, steal ? STEAL_LEAD_MS : 60);
-      const card = BUILDINGS[e.card].name;
-      const def = BUILDINGS[e.card];
+      const card = nameOf(e.card);
+      const kind = isLandmark(e.card) ? 'landmark' : bdef(this.shown!, e.card).kind;
       let text: string;
-      if (def.kind === 'tavern') text = `${this.name(e.to, true)}’s ${card} took ${e.amount} from ${this.name(e.from)}`;
-      else if (def.kind === 'grand') text = `${this.name(e.to, true)}’s ${card} collected ${e.amount} from ${this.name(e.from)}`;
+      if (kind === 'landmark') text = e.from === 'bank' ? `${this.name(e.to, true)} took ${e.amount} from the bank (${card})` : `${this.name(e.to, true)} took ${e.amount} from ${this.name(e.from)} (${card})`;
+      else if (kind === 'tavern') text = `${this.name(e.to, true)}’s ${card} took ${e.amount} from ${this.name(e.from)}`;
+      else if (kind === 'grand') text = `${this.name(e.to, true)}’s ${card} collected ${e.amount} from ${this.name(e.from)}`;
       else text = `${this.name(e.to, true)} earned ${e.amount} from ${card}`;
       this.ui.log(text);
       if (e.to === this.me || e.from === this.me) this.ui.toast(text, e.to === this.me ? 'good' : 'bad');
     },
-    driftwood: (e) => {
+    version: (_e, b) => {
+      this.shown!.version = b.state.version;
+    },
+    bonus: (e) => {
       const isl = this.world.island(e.player);
       const p = this.player(e.player);
       if (!isl || !p) return;
-      isl.anchor(v2);
-      v1.copy(v2).multiplyScalar(1.12);
-      v1.y = 0;
-      this.world.coins.fly({ from: v1.clone(), to: v2.clone(), count: 1, stagger: 0, dur: 420, onLand: () => {
-        p.coins += 1;
+      isl.coinSpot(v2);
+      const n = Math.min(e.amount, 6);
+      const parts = Array.from({ length: n }, (_, i) => Math.floor(e.amount / n) + (i < e.amount % n ? 1 : 0));
+      if (e.card) isl.pulse(e.card, this.seatColor(e.player));
+      this.world.coins.fly({ from: this.world.bankPos(v1).clone(), to: v2.clone(), count: n, stagger: n > 1 ? 100 : 0, dur: 850, onLand: (i) => {
+        p.coins += parts[i];
+        isl.coinLanded();
         sound.coin();
-        this.ui.coinPop(p.id, 1);
+        if (i === 0) this.ui.coinPop(p.id, e.amount);
         this.refresh();
       } });
-      this.ui.log(`${this.name(e.player, true)} found driftwood worth 1 coin`);
-      if (e.player === this.me) this.ui.toast('Broke! You found driftwood worth 1 coin.', 'good');
+      const text = e.card === null ? `${this.name(e.player, true)} ${e.player === this.me ? 'were' : 'was'} broke and took 1 from the bank` : `${this.name(e.player, true)} took ${e.amount} from the bank (${nameOf(e.card)})`;
+      this.ui.log(text);
+      if (e.player === this.me) this.ui.toast(text, 'good');
+    },
+    swapped: (e) => {
+      if (this.pending?.kind === 'act' && e.player === this.me) this.pending = null;
+      const me = this.player(e.player), them = this.player(e.target);
+      if (!me || !them) return;
+      me.buildings[e.gave] -= 1;
+      me.buildings[e.took] += 1;
+      them.buildings[e.took] -= 1;
+      them.buildings[e.gave] += 1;
+      const unframe = this.world.frameBetween(e.player, e.target);
+      this.world.stage.tweens.add(1, null, () => {
+        this.world.syncBuildings(me, true);
+        this.world.syncBuildings(them, true);
+        sound.build();
+      }, 400);
+      this.world.stage.tweens.add(1, null, () => {
+        unframe();
+        const roller = this.shown?.players[this.shown.current];
+        if (roller) this.world.focus(roller.id);
+      }, 1400);
+      const text = `${this.name(e.player, true)} traded ${e.player === this.me ? 'your' : 'their'} ${nameOf(e.gave)} for ${this.name(e.target)}’s ${nameOf(e.took)}`;
+      this.ui.log(text);
+      if (e.player === this.me || e.target === this.me) this.ui.toast(text, e.target === this.me ? 'bad' : 'good');
+    },
+    pooled: (e) => {
+      if (this.pending?.kind === 'act' && e.player === this.me) this.pending = null;
+      const s = this.shown!;
+      for (const p of s.players) {
+        const to = e.coins[p.id];
+        if (to === undefined || to === p.coins) continue;
+        this.ui.coinPop(p.id, to - p.coins);
+        p.coins = to;
+        const isl = this.world.island(p.id);
+        if (isl) this.world.fx.ring(isl.anchor(v1), '#f2c14e', 3, 0.6);
+      }
+      sound.coin();
+      const each = Object.values(e.coins)[0] ?? 0;
+      const text = `${this.name(e.player, true)} built the Town Hall: everyone now has ${each} coins`;
+      this.ui.log(text);
+      this.ui.toast(text, 'big');
+    },
+    gave: (e) => {
+      if (this.pending?.kind === 'act' && e.player === this.me) this.pending = null;
+      const from = this.player(e.player), to = this.player(e.to);
+      if (!from || !to) return;
+      from.buildings[e.card] -= 1;
+      to.buildings[e.card] += 1;
+      const unframe = this.world.frameBetween(e.player, e.to);
+      this.world.stage.tweens.add(1, null, () => {
+        this.world.syncBuildings(from, true);
+        this.world.syncBuildings(to, true);
+        sound.build();
+      }, 400);
+      this.world.stage.tweens.add(1, null, () => {
+        unframe();
+        const roller = this.shown?.players[this.shown.current];
+        if (roller) this.world.focus(roller.id);
+      }, 1200);
+      const text = `${this.name(e.player, true)} gave ${e.player === this.me ? 'your' : 'their'} ${nameOf(e.card)} to ${this.name(e.to)} (Moving Barge)`;
+      this.ui.log(text);
+      if (e.player === this.me || e.to === this.me) this.ui.toast(text, e.to === this.me ? 'good' : 'bad');
+    },
+    skipped: (e) => {
+      if (this.pending?.kind === 'act' && e.player === this.me) this.pending = null;
+      this.ui.log(`${this.name(e.player, true)} skipped the ${nameOf(e.card)}`);
     },
     built: (e) => {
       const p = this.pending;
@@ -523,7 +648,7 @@ export class GameController {
       const isl = this.world.island(e.player);
       if (isl) this.world.fx.ring(isl.anchor(v1), this.seatColor(e.player), 6, 0.7);
     },
-    turn: async (e) => {
+    turn: async (e, b) => {
       const tw = this.world.stage.tweens;
       const linger = this.lastBuildAt + EVENT_MS.built - tw.now;
       if (linger > 0) await tw.wait(linger);
@@ -531,12 +656,13 @@ export class GameController {
       const s = this.shown!;
       const idx = s.players.findIndex((p) => p.id === e.player);
       if (idx >= 0) s.current = idx;
-      s.phase = { t: 'roll' };
+      const final = b.state.phase;
+      s.phase = final.t === 'setup' ? final : { t: 'roll' };
       this.world.setActive(e.player);
       this.world.focus(e.player);
       if (e.player === this.me) {
         sound.turn();
-        this.ui.toast('Your turn — roll the dice!', 'turn');
+        this.ui.toast(s.phase.t === 'setup' ? 'Your turn — build an establishment!' : 'Your turn — roll the dice!', 'turn');
       }
     },
     won: async (e) => {
