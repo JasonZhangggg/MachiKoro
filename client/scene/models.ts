@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isLandmark, type CardId } from '../../shared/cards';
 import { mulberry32 } from '../anim';
-import { C, Geo, box, cone, cyl, dodeca, gable, ico, jitter, paintByFacing } from './geo';
+import { C, Geo, box, cone, cyl, dodeca, gable, ico, jitter } from './geo';
 import { LANDMARK_R, LOTS } from './layout';
 
 export interface Spinner {
@@ -68,18 +68,6 @@ function churn(g: Geo, x: number, z: number, k = 1) {
   g.add(cyl(0.045 * k, 0.045 * k, 0.04 * k, 7), C.stoneDark, [x, 0.24 * k, z]);
 }
 
-function bollard(g: Geo, x: number, y: number, z: number) {
-  g.add(cyl(0.045, 0.055, 0.1, 6), C.slate, [x, y, z]);
-  g.add(cyl(0.065, 0.065, 0.03, 6), C.slate, [x, y + 0.1, z]);
-}
-
-/** An eight-sided hull stretched `sx` times along x, base at `y`, with a deck-coloured top. */
-function hull(g: Geo, x: number, y: number, z: number, rt: number, rb: number, h: number, sx: number, deck: string, side: string) {
-  const hg = new Geo().add(new THREE.CylinderGeometry(rt, rb, h, 8, 1).scale(sx, 1, 1), side).build();
-  paintByFacing(hg, deck, side, 0.7);
-  g.addGeo(hg, [x, y + h / 2, z]);
-}
-
 /** Half-cylinder vault of radius `r` running `len` along x, springing from y=0. */
 function vault(r: number, len: number, seg = 12): THREE.BufferGeometry {
   return new THREE.CylinderGeometry(r, r, len, seg, 1, false, 0, PI).rotateZ(PI / 2);
@@ -126,18 +114,47 @@ function lampPost(g: Geo, x: number, y: number, z: number, h = 0.5) {
   g.add(cone(0.05, 0.05, 5), C.ink, [x, y + h + 0.05, z]);
 }
 
+/** A thin square beam of thickness `t` running from point `a` to point `b`. */
+function strut(g: Geo, a: readonly [number, number, number], b: readonly [number, number, number], t: number, col: string) {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const len = d.length();
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+  g.add(box(t, len, t), col, a, [e.x, e.y, e.z]);
+}
+
 function customsHouse(): ModelDef {
+  // TV Station: a studio with a big screen on the front, a roof dish, a broadcast mast and an outside-broadcast van.
   const g = new Geo();
-  g.add(box(1.2, 0.12, 0.88), C.stone);
-  g.add(box(0.6, 0.06, 0.12), C.stone, [0, 0, 0.5]);
-  g.add(box(1.0, 0.56, 0.42), C.cream, [0, 0.12, -0.18]);
-  for (const x of [-0.42, -0.14, 0.14, 0.42]) g.add(cyl(0.055, 0.065, 0.5, 7), C.white, [x, 0.12, 0.3]);
-  g.add(box(1.14, 0.1, 0.84), C.white, [0, 0.62, 0.02]);
-  g.add(gable(1.14, 0.26, 0.84), C.white, [0, 0.72, 0.02]);
-  g.add(box(0.22, 0.32, 0.03), C.woodDark, [0, 0.12, 0.035]);
-  g.add(cyl(0.015, 0.015, 0.55, 4), C.ink, [0.42, 0.72, -0.25]);
-  g.add(box(0.26, 0.15, 0.015), C.teal, [0.56, 1.07, -0.25]);
-  return { geo: g.build(), height: 1.3 };
+  const z0 = -0.2;
+  g.add(box(1.2, 0.08, 0.88), C.stone);
+  g.add(box(0.94, 0.5, 0.5), '#e9eef5', [0, 0.08, z0]);
+  g.add(box(0.98, 0.05, 0.54), C.navy, [0, 0.58, z0]);
+  g.add(box(0.5, 0.3, 0.4), '#e9eef5', [-0.18, 0.63, z0]);
+  g.add(box(0.54, 0.04, 0.44), C.navy, [-0.18, 0.93, z0]);
+  const fz = z0 + 0.25;
+  g.add(box(0.16, 0.3, 0.03), C.woodDark, [-0.34, 0.08, fz]);
+  g.add(box(0.44, 0.3, 0.03), C.ink, [0.14, 0.2, fz]);
+  g.add(box(0.4, 0.26, 0.012), '#2f5d7c', [0.14, 0.22, fz + 0.016]);
+  // "TV" lettering on the screen.
+  g.add(box(0.1, 0.03, 0.012), C.white, [0.08, 0.4, fz + 0.026]);
+  g.add(box(0.03, 0.14, 0.012), C.white, [0.08, 0.27, fz + 0.026]);
+  for (const s of [-1, 1]) g.add(box(0.03, 0.15, 0.012), C.white, [0.215 + s * 0.03, 0.27, fz + 0.026], [0, 0, -s * 0.3]);
+  windowAt(g, -0.18, 0.74, z0 + 0.205, 0.26, 0.14);
+  // Roof dish.
+  g.add(cyl(0.03, 0.04, 0.14, 6), C.slate, [0.32, 0.63, z0]);
+  g.add(new THREE.SphereGeometry(0.17, 10, 4, 0, PI * 2, 0, PI / 2), C.white, [0.32, 0.82, z0 + 0.02], [-2.5, 0, 0]);
+  g.add(ico(0.025), C.roof, [0.32, 0.94, z0 + 0.1]);
+  // Broadcast mast with red-and-white bands and a beacon.
+  const mx = -0.42, mz = z0 - 0.05;
+  for (let i = 0; i < 5; i++) g.add(cyl(0.022, 0.022, 0.16, 6), i % 2 ? C.white : C.roof, [mx, 0.97 + i * 0.16, mz]);
+  g.add(ico(0.04), C.roof, [mx, 1.8, mz]);
+  // Outside-broadcast van with its own dish.
+  g.add(box(0.3, 0.16, 0.18), C.white, [0.34, 0.08, 0.34]);
+  g.add(box(0.12, 0.12, 0.18), C.navy, [0.55, 0.08, 0.34]);
+  g.add(box(0.3, 0.025, 0.185), C.roof, [0.34, 0.2, 0.34]);
+  g.add(new THREE.SphereGeometry(0.07, 8, 3, 0, PI * 2, 0, PI / 2), C.white, [0.3, 0.28, 0.34], [-2.4, 0, 0]);
+  for (const x of [0.26, 0.5]) for (const s of [-1, 1]) g.add(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 8).rotateX(PI / 2), C.ink, [x, 0.08, 0.34 + s * 0.095]);
+  return { geo: g.build(), height: 1.85 };
 }
 
 /** Rescales a finished model, e.g. a building's design reused at landmark size. */
@@ -154,21 +171,28 @@ const AUTHORED_R = { building: 0.9, landmark: 1.1 };
 
 const BUILDERS: Record<CardId, () => ModelDef> = {
   kelp() {
+    // Wheat Field: rows of tall golden stalks, sheaves and a hay bale.
     const g = new Geo();
     const r = mulberry32(11);
-    g.add(jitter(dodeca(0.3), 0.08, 3), C.stoneDark, [-0.35, -0.05, -0.25], [0, 0, 0], [1, 0.7, 1]);
-    g.add(jitter(dodeca(0.2), 0.06, 4), C.stone, [0.4, -0.04, 0.3], [0, 0, 0], [1, 0.7, 1]);
-    for (let i = 0; i < 13; i++) {
-      const a = (i / 13) * PI * 2 + r() * 0.5;
-      const d = 0.12 + r() * 0.48;
-      const h = 0.7 + r() * 0.7;
-      g.add(cone(0.1, h, 4), i % 2 ? C.kelp : C.kelp2, [Math.cos(a) * d, -0.05, Math.sin(a) * d], [(r() - 0.5) * 0.45, r() * PI, (r() - 0.5) * 0.45]);
+    g.add(cyl(0.85, 0.85, 0.04, 12), C.straw);
+    for (let row = 0; row < 5; row++) {
+      const z = -0.56 + row * 0.2;
+      const half = Math.sqrt(0.85 * 0.85 - z * z) - 0.08;
+      g.add(box(half * 2, 0.05, 0.1), C.soil, [0, 0.04, z]);
+      const n = Math.max(3, Math.round((half * 2) / 0.1));
+      for (let i = 0; i < n; i++) {
+        const x = -half + 0.04 + (i * (half * 2 - 0.08)) / (n - 1);
+        const h = 0.4 + r() * 0.1;
+        const lean = (r() - 0.5) * 0.25;
+        g.add(cyl(0.012, 0.018, h, 4), C.barley, [x, 0.06, z], [lean, 0, lean]);
+        g.add(cone(0.03, 0.14, 5), C.barleyDark, [x + Math.sin(lean) * h, 0.06 + h * Math.cos(lean) - 0.01, z - Math.sin(lean) * h], [lean, 0, lean]);
+      }
     }
-    for (let i = 0; i < 4; i++) {
-      const a = r() * PI * 2;
-      g.add(cyl(0.13, 0.13, 0.03, 7), C.kelp2, [Math.cos(a) * 0.6, 0.02, Math.sin(a) * 0.6]);
-    }
-    return { geo: g.build(), height: 1.1 };
+    sheaf(g, -0.4, 0.55);
+    sheaf(g, -0.1, 0.64, 0.9);
+    g.add(cyl(0.14, 0.14, 0.26, 9), C.straw, [0.4, 0.14, 0.56], [0, 0, PI / 2]);
+    g.add(cyl(0.145, 0.145, 0.02, 9), C.woodDark, [0.4, 0.14, 0.56], [0, 0, PI / 2]);
+    return { geo: g.build(), height: 0.62 };
   },
 
   goats() {
@@ -219,6 +243,16 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
     for (const x of [-0.47, -0.2, 0.45]) g.add(box(0.04, 0.22, 0.04), C.woodDark, [x, 0.06, 0.6]);
     g.add(box(0.55, 0.035, 0.03), C.woodDark, [-0.2, 0.25, 0.6]);
     g.add(box(0.2, 0.14, 0.03), C.gold, [-0.2, 0.5, 0.37]);
+    // Coffee cup on the sign, with steam.
+    g.add(cyl(0.05, 0.04, 0.07, 8), C.white, [-0.2, 0.53, 0.4]);
+    g.add(new THREE.TorusGeometry(0.025, 0.008, 3, 8, PI), C.white, [-0.15, 0.575, 0.4], [0, 0, -PI / 2]);
+    g.add(ico(0.02), C.white, [-0.2, 0.66, 0.4]);
+    // Round tables with a striped parasol on the terrace.
+    const px = 0.14, pz = 0.6;
+    g.add(cyl(0.015, 0.015, 0.4, 5), C.slate, [px, 0, pz]);
+    for (let i = 0; i < 6; i++) g.add(new THREE.ConeGeometry(0.24, 0.1, 1, 1, false, (i / 6) * PI * 2, PI / 3), i % 2 ? C.white : C.teal, [px, 0.4, pz]);
+    g.add(cyl(0.1, 0.1, 0.02, 8), C.white, [px, 0.2, pz + 0.0]);
+    for (const s of [-1, 1]) g.add(cyl(0.045, 0.045, 0.1, 6), C.roof, [px + s * 0.17, 0, pz]);
     return { geo: g.build(), height: 1.15 };
   },
 
@@ -246,81 +280,138 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   festival() {
+    // Stadium: an oval bowl of stepped stands round a pitch, with four floodlight pylons.
     const g = new Geo();
-    g.add(cyl(0.84, 0.86, 0.05, 12), '#efe5d4');
-    const p = 0.55;
-    const corners: [number, number][] = [[-p, -p], [p, -p], [p, p], [-p, p]];
-    for (const [x, z] of corners) {
-      g.add(cyl(0.03, 0.035, 1.0, 5), C.white, [x, 0, z]);
-      g.add(ico(0.05), C.gold, [x, 1.02, z]);
+    g.add(cyl(0.86, 0.88, 0.05, 18), C.stone);
+    g.add(cyl(0.5, 0.5, 0.03, 18), '#6fc16a', [0, 0.05, 0], [0, 0, 0], [1, 1, 0.74]);
+    for (let i = -2; i <= 2; i += 2) g.add(box(0.17, 0.004, 0.72), '#62b45d', [i * 0.1, 0.08, 0]);
+    g.add(box(0.012, 0.006, 0.7), C.white, [0, 0.082, 0]);
+    g.add(new THREE.TorusGeometry(0.1, 0.007, 3, 14), C.white, [0, 0.086, 0], [PI / 2, 0, 0]);
+    for (const s of [-1, 1]) {
+      g.add(box(0.012, 0.004, 0.2), C.white, [s * 0.48, 0.082, 0]);
+      for (const z of [-0.1, 0.1]) g.add(box(0.014, 0.1, 0.014), C.white, [s * 0.5, 0.05, z]);
+      g.add(box(0.014, 0.014, 0.2), C.white, [s * 0.5, 0.14, -0.1]);
     }
-    const flags = [C.roof, C.gold, C.teal, C.sky, C.pine2, C.plum];
-    let k = 0;
-    for (let i = 0; i < 4; i++) {
-      const [x0, z0] = corners[i];
-      const [x1, z1] = corners[(i + 1) % 4];
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      const ang = Math.atan2(-(z1 - z0), x1 - x0);
-      g.add(box(len, 0.015, 0.015), C.ink, [(x0 + x1) / 2, 0.93, (z0 + z1) / 2], [0, ang, 0]);
-      for (let j = 1; j < 6; j++) {
-        const t = j / 6;
-        const sag = Math.sin(t * PI) * 0.05;
-        g.add(new THREE.ConeGeometry(0.06, 0.13, 3).rotateX(PI), flags[k++ % flags.length], [x0 + (x1 - x0) * t, 0.88 - sag, z0 + (z1 - z0) * t], [0, ang, 0], [1, 1, 0.3]);
+    const n = 20;
+    const tiers: [number, number, number, string, string][] = [[0.8, 0.46, 0.1, C.slate, C.stoneDark], [0.7, 0.32, 0.13, C.roof, C.white], [0.6, 0.18, 0.12, C.sky, C.white]];
+    for (const [R, h, d, c1, c2] of tiers) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * PI * 2;
+        const w = 2 * R * Math.sin(PI / n) * 1.04 + 0.02;
+        g.add(box(w, h, d), i % 2 ? c2 : c1, [Math.sin(a) * R, 0.05, Math.cos(a) * R * 0.85], [0, a - Math.atan(0.15 * Math.sin(2 * a)) * 0, 0]);
       }
     }
-    g.add(cyl(0.26, 0.3, 0.18, 8), C.stone, [0, 0.05, 0]);
-    g.add(cyl(0.2, 0.2, 0.03, 8), C.sky, [0, 0.22, 0]);
-    g.add(cyl(0.035, 0.035, 0.6, 6), C.white, [0, 0.2, 0]);
-    g.add(ico(0.08), C.roof, [0, 0.82, 0]);
-    return { geo: g.build(), height: 1.1 };
+    // Entrance arch at the front.
+    g.add(box(0.26, 0.3, 0.14), C.white, [0, 0.05, 0.68]);
+    g.add(box(0.14, 0.2, 0.15), C.ink, [0, 0.05, 0.68]);
+    g.add(box(0.3, 0.05, 0.16), C.roof, [0, 0.35, 0.68]);
+    // Floodlight pylons at the corners.
+    for (const [x, z] of [[-0.56, -0.5], [0.56, -0.5], [-0.56, 0.44], [0.56, 0.44]] as const) {
+      g.add(cyl(0.018, 0.026, 0.88, 5), C.slate, [x, 0.05, z]);
+      const ry = Math.atan2(-x, -z);
+      g.add(box(0.2, 0.1, 0.03), C.white, [x, 0.9, z], [0.3, ry + PI, 0]);
+      g.add(box(0.17, 0.07, 0.01), '#ffe9a8', [x - Math.sin(ry) * 0.02, 0.92, z - Math.cos(ry) * 0.02], [0.3, ry + PI, 0]);
+    }
+    return { geo: g.build(), height: 1.0 };
   },
 
   customs: customsHouse,
-  /** The Version 2 landmark of the same name: the Customs House, grown to a landmark footprint. */
+  /** The Version 2 landmark of the same name: the TV Station, grown to a landmark footprint. */
   customhouse: () => grown(customsHouse(), AUTHORED_R.landmark / AUTHORED_R.building),
 
   workshop() {
+    // Furniture Factory: a brick sawtooth factory with a chimney and its finished furniture out front.
     const g = new Geo();
-    g.add(box(1.16, 0.05, 0.86), C.wood);
-    for (const x of [-0.53, 0.53]) for (const z of [-0.37, 0.37]) g.add(box(0.07, 0.72, 0.07), C.woodDark, [x, 0.05, z]);
-    g.add(box(1.0, 0.5, 0.04), C.woodDark, [0, 0.05, -0.38]);
-    g.add(gable(1.22, 0.36, 0.96), C.darkRoof, [0, 0.77, 0]);
-    g.add(box(0.86, 0.06, 0.07), C.wood, [0, 0.12, 0.05]);
-    for (let i = 0; i < 5; i++) {
-      const x = -0.32 + i * 0.16;
-      const r = 0.2 - Math.abs(i - 2) * 0.03;
-      g.add(new THREE.TorusGeometry(r, 0.022, 3, 8, PI), '#e6b985', [x, 0.15 + r, 0.05], [0, PI / 2, PI]);
+    const z0 = -0.22;
+    g.add(box(1.2, 0.05, 0.9), C.stone);
+    g.add(box(1.1, 0.5, 0.52), C.brick, [0, 0.05, z0]);
+    g.add(box(1.14, 0.04, 0.56), C.cream, [0, 0.55, z0]);
+    for (const x of [-0.36, 0, 0.36]) {
+      g.add(gable(0.56, 0.22, 0.34), C.slate, [x, 0.59, z0], [0, PI / 2, 0]);
+      g.add(box(0.28, 0.1, 0.02), C.glassPale, [x - 0.0, 0.62, z0 + 0.15], [0, 0, 0]);
     }
-    g.add(box(0.3, 0.26, 0.18), C.wood, [0.38, 0.05, -0.22]);
-    return { geo: g.build(), height: 1.13 };
+    g.add(box(0.15, 0.85, 0.15), '#9c4634', [0.46, 0.05, z0 - 0.14]);
+    g.add(box(0.19, 0.05, 0.19), C.slate, [0.46, 0.9, z0 - 0.14]);
+    g.add(ico(0.08), C.white, [0.46, 1.02, z0 - 0.14]);
+    g.add(ico(0.06), C.white, [0.4, 1.14, z0 - 0.18]);
+    const fz = z0 + 0.26;
+    g.add(box(0.34, 0.34, 0.03), C.slate, [-0.15, 0.05, fz]);
+    for (let i = 0; i < 4; i++) g.add(box(0.34, 0.012, 0.035), C.stoneDark, [-0.15, 0.1 + i * 0.07, fz]);
+    windowAt(g, 0.3, 0.26, fz, 0.28, 0.16);
+    windowAt(g, -0.46, 0.26, fz, 0.14, 0.16);
+    g.add(box(0.3, 0.1, 0.03), C.gold, [-0.15, 0.4, fz + 0.01]);
+    // Finished furniture: sofa, armchair, wardrobe, table.
+    const sx = -0.3, sz = 0.44;
+    g.add(box(0.42, 0.1, 0.2), C.plum, [sx, 0.05, sz]);
+    g.add(box(0.42, 0.2, 0.06), C.plum, [sx, 0.05, sz - 0.09]);
+    for (const s of [-1, 1]) g.add(box(0.06, 0.15, 0.2), C.plum, [sx + s * 0.18, 0.05, sz]);
+    for (const s of [-1, 1]) g.add(box(0.17, 0.04, 0.16), C.pink, [sx + s * 0.09, 0.15, sz + 0.01]);
+    g.add(box(0.16, 0.08, 0.16), C.teal, [0.04, 0.12, 0.48]);
+    g.add(box(0.16, 0.16, 0.04), C.teal, [0.04, 0.12, 0.4]);
+    for (const [dx, dz] of [[-0.06, -0.06], [0.06, -0.06], [-0.06, 0.06], [0.06, 0.06]]) g.add(box(0.02, 0.07, 0.02), C.woodDark, [0.04 + dx, 0.05, 0.48 + dz]);
+    g.add(box(0.22, 0.42, 0.14), C.woodDark, [0.42, 0.05, 0.4]);
+    g.add(box(0.012, 0.38, 0.144), C.wood, [0.42, 0.07, 0.4]);
+    for (const s of [-1, 1]) g.add(ico(0.014), C.gold, [0.42 + s * 0.03, 0.26, 0.475]);
+    g.add(cyl(0.1, 0.1, 0.025, 8), C.wood, [0.17, 0.26, 0.66 - 0.2]);
+    g.add(cyl(0.02, 0.025, 0.21, 5), C.woodDark, [0.17, 0.05, 0.46]);
+    return { geo: g.build(), height: 1.18 };
   },
 
   quarry() {
+    // Mine: a rocky hillside with a timbered shaft entrance, a cart on rails and spilled ore.
     const g = new Geo();
-    g.add(jitter(dodeca(0.45), 0.12, 21), C.stone, [-0.22, 0.2, -0.2], [0, 0, 0], [1, 0.85, 1]);
-    g.add(jitter(dodeca(0.34), 0.1, 22), C.stoneDark, [0.3, 0.15, -0.3]);
-    g.add(jitter(dodeca(0.26), 0.08, 23), '#a9a49e', [-0.45, 0.1, 0.32]);
-    for (const [x, z, ry] of [[0.25, 0.3, 0.2], [0.48, 0.18, -0.3], [0.36, 0.3, 0.6]] as const) {
-      g.add(box(0.2, 0.16, 0.2), '#d6d1ca', [x, ry === 0.6 ? 0.16 : 0, z], [0, ry, 0]);
-    }
-    g.add(box(0.04, 0.5, 0.04), C.wood, [0.02, 0.0, 0.42], [0.3, 0, 0.5]);
-    g.add(box(0.26, 0.05, 0.05), C.slate, [-0.09, 0.42, 0.53], [0.3, 0, 0.5]);
-    return { geo: g.build(), height: 0.85 };
+    g.add(jitter(dodeca(0.55), 0.12, 21), C.stone, [-0.1, 0.25, -0.22], [0, 0, 0], [1.2, 0.95, 0.9]);
+    g.add(jitter(dodeca(0.28), 0.08, 22), C.stoneDark, [-0.5, 0.12, -0.12]);
+    g.add(jitter(dodeca(0.26), 0.07, 23), '#a9a49e', [0.4, 0.1, -0.3]);
+    // Shaft entrance in front of the big rock.
+    g.add(box(0.34, 0.34, 0.1), C.ink, [-0.1, 0.0, 0.14]);
+    for (const x of [-0.29, 0.09]) g.add(box(0.06, 0.4, 0.08), C.wood, [x, 0.0, 0.16]);
+    g.add(box(0.5, 0.06, 0.09), C.woodDark, [-0.1, 0.38, 0.16]);
+    g.add(gable(0.52, 0.1, 0.12), C.woodDark, [-0.1, 0.43, 0.16]);
+    // Rails running out of the shaft with an ore cart.
+    for (const x of [-0.18, -0.02]) g.add(box(0.025, 0.02, 0.62), C.slate, [x, 0.0, 0.5]);
+    for (let i = 0; i < 5; i++) g.add(box(0.26, 0.015, 0.04), C.woodDark, [-0.1, 0.0, 0.26 + i * 0.12]);
+    g.add(box(0.26, 0.17, 0.2), C.slate, [-0.1, 0.06, 0.56]);
+    g.add(ico(0.1), C.stoneDark, [-0.14, 0.26, 0.56], [0, 0, 0], [1, 0.6, 1]);
+    g.add(ico(0.06), C.gold, [-0.06, 0.27, 0.56]);
+    for (const [x, z] of [[-0.2, 0.46], [0.0, 0.46], [-0.2, 0.66], [0.0, 0.66]] as const) g.add(cyl(0.035, 0.035, 0.03, 6), C.ink, [x, 0.03, z], [0, 0, PI / 2]);
+    // Ore piles and a pickaxe.
+    g.add(jitter(dodeca(0.11), 0.04, 24), C.gold, [0.42, 0.04, 0.3], [0, 0, 0], [1, 0.7, 1]);
+    g.add(jitter(dodeca(0.08), 0.03, 25), C.goldDark, [0.52, 0.03, 0.42]);
+    g.add(box(0.04, 0.5, 0.04), C.wood, [0.62, 0.0, 0.1], [0.3, 0, 0.5]);
+    g.add(box(0.26, 0.05, 0.05), C.slate, [0.5, 0.42, 0.2], [0.3, 0, 0.5]);
+    return { geo: g.build(), height: 1.0 };
   },
 
   chowder() {
+    // Family Restaurant: a cosy gabled diner with a fork-and-spoon sign and a patio table.
     const g = new Geo();
-    g.add(cyl(0.38, 0.4, 0.45, 8), C.cream, [-0.15, 0, -0.12]);
-    g.add(cone(0.56, 0.5, 8), '#d9b36a', [-0.15, 0.45, -0.12]);
-    g.add(box(0.18, 0.3, 0.03), C.woodDark, [-0.15, 0, 0.27]);
-    g.add(box(0.3, 0.12, 0.03), C.sky, [-0.15, 0.33, 0.27]);
-    for (const a of [0, 1.2, 2.4]) g.add(box(0.28, 0.05, 0.05), C.woodDark, [0.45, 0.02, 0.35], [0, a, 0]);
-    g.add(cone(0.1, 0.18, 5), C.orange, [0.45, 0.04, 0.35]);
-    g.add(cyl(0.17, 0.12, 0.17, 8), C.slate, [0.45, 0.12, 0.35]);
-    g.add(cyl(0.15, 0.15, 0.02, 8), '#f0e2c0', [0.45, 0.28, 0.35]);
-    g.add(ico(0.07), C.white, [0.42, 0.42, 0.33]);
-    g.add(ico(0.05), C.white, [0.48, 0.53, 0.3]);
-    return { geo: g.build(), height: 0.95 };
+    const z0 = -0.18;
+    g.add(box(0.98, 0.54, 0.6), '#f6e3b8', [0, 0, z0]);
+    g.add(box(1.04, 0.05, 0.66), C.white, [0, 0.54, z0]);
+    g.add(gable(1.1, 0.36, 0.76), C.teal, [0, 0.59, z0]);
+    g.add(box(0.12, 0.34, 0.12), C.brick, [0.34, 0.7, z0 - 0.14]);
+    const fz = z0 + 0.3;
+    windowAt(g, -0.24, 0.2, fz, 0.38, 0.22);
+    g.add(box(0.2, 0.38, 0.03), C.woodDark, [0.27, 0, fz]);
+    stripedCanopy(g, 0.98, fz + 0.14, 0.42, 0.45, 0.3, 7, C.roof);
+    // Sign board on a post.
+    g.add(box(0.04, 0.5, 0.04), C.woodDark, [-0.5, 0, 0.5]);
+    g.add(box(0.26, 0.28, 0.04), C.white, [-0.5, 0.4, 0.5]);
+    g.add(box(0.025, 0.2, 0.012), C.ink, [-0.56, 0.45, 0.525]);
+    for (const dx of [-0.02, 0, 0.02]) g.add(box(0.008, 0.06, 0.012), C.ink, [-0.56 + dx, 0.62 - 0.17, 0.525]);
+    g.add(box(0.025, 0.2, 0.012), C.ink, [-0.44, 0.45, 0.525]);
+    g.add(ico(0.035), C.ink, [-0.44, 0.67 - 0.0, 0.525], [0, 0, 0], [0.8, 1.2, 0.3]);
+    // Patio table with four chairs.
+    const tx = 0.3, tz = 0.5;
+    g.add(cyl(0.025, 0.035, 0.22, 5), C.slate, [tx, 0, tz]);
+    g.add(cyl(0.12, 0.12, 0.025, 8), C.white, [tx, 0.22, tz]);
+    for (const [dx, dz] of [[-0.18, 0], [0.18, 0], [0, -0.18], [0, 0.18]] as const) {
+      g.add(box(0.09, 0.02, 0.09), C.wood, [tx + dx, 0.12, tz + dz]);
+      g.add(box(0.02, 0.12, 0.02), C.woodDark, [tx + dx, 0, tz + dz]);
+    }
+    g.add(cyl(0.03, 0.03, 0.02, 7), C.roof, [tx - 0.03, 0.245, tz]);
+    return { geo: g.build(), height: 1.0 };
   },
 
   orchard() {
@@ -333,11 +424,11 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
       for (let i = 0; i < 5; i++) {
         const a = r() * PI * 2;
         const el = (r() - 0.3) * 1.1;
-        g.add(ico(0.055), C.lemon, [x + Math.cos(a) * Math.cos(el) * cr, 0.38 * k + cr * 0.8 + Math.sin(el) * cr, z + Math.sin(a) * Math.cos(el) * cr]);
+        g.add(ico(0.06), '#d9423a', [x + Math.cos(a) * Math.cos(el) * cr, 0.38 * k + cr * 0.8 + Math.sin(el) * cr, z + Math.sin(a) * Math.cos(el) * cr]);
       }
     }
     g.add(cyl(0.12, 0.09, 0.12, 7), C.wood, [0.42, 0, 0.38]);
-    for (const [x, z] of [[0.38, 0.38], [0.46, 0.36], [0.42, 0.44]]) g.add(ico(0.05), C.lemon, [x, 0.14, z]);
+    for (const [x, z] of [[0.38, 0.38], [0.46, 0.36], [0.42, 0.44]]) g.add(ico(0.055), '#d9423a', [x, 0.14, z]);
     return { geo: g.build(), height: 1.1 };
   },
 
@@ -374,57 +465,69 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   exchange() {
+    // Business Center: a glass office tower with a smaller sister tower on a podium.
     const g = new Geo();
-    g.add(box(1.24, 0.1, 0.92), C.stone);
-    g.add(box(0.5, 0.05, 0.12), C.stone, [0, 0, 0.52]);
-    g.add(box(1.04, 0.5, 0.56), C.cream, [0, 0.1, -0.12]);
-    g.add(box(1.1, 0.06, 0.62), C.plum, [0, 0.6, -0.12]);
-    g.add(box(0.98, 0.42, 0.5), C.cream, [0, 0.66, -0.12]);
-    g.add(box(1.06, 0.06, 0.58), C.white, [0, 1.08, -0.12]);
-    g.add(gable(1.06, 0.24, 0.58), C.plum, [0, 1.14, -0.12]);
-    g.add(box(0.28, 0.38, 0.03), C.white, [0, 0.1, 0.16]);
-    g.add(box(0.22, 0.34, 0.035), C.woodDark, [0, 0.1, 0.165]);
-    for (const x of [-0.34, 0.34]) windowAt(g, x, 0.3, 0.165, 0.2, 0.2);
-    for (const x of [-0.3, 0, 0.3]) windowAt(g, x, 0.8, 0.135, 0.14, 0.18);
-    // Balance-scale finial on the ridge.
-    g.add(cyl(0.018, 0.018, 0.34, 5), C.gold, [0, 1.3, -0.12]);
-    g.add(box(0.4, 0.025, 0.025), C.goldDark, [0, 1.6, -0.12]);
-    g.add(cone(0.04, 0.06, 5), C.gold, [0, 1.63, -0.12]);
-    for (const x of [-0.18, 0.18]) {
-      g.add(box(0.01, 0.12, 0.01), C.ink, [x, 1.49, -0.12]);
-      g.add(cyl(0.08, 0.04, 0.035, 8), C.gold, [x, 1.46, -0.12]);
+    g.add(box(1.24, 0.08, 0.92), C.stone);
+    g.add(box(1.1, 0.32, 0.76), '#d9dde3', [0, 0.08, -0.04]);
+    g.add(box(1.14, 0.04, 0.8), C.slate, [0, 0.4, -0.04]);
+    g.add(box(1.0, 0.16, 0.02), C.glass, [0, 0.14, 0.345]);
+    g.add(box(0.34, 0.03, 0.22), C.navy, [0, 0.3, 0.4]);
+    g.add(cyl(0.07, 0.07, 0.2, 8), C.glassPale, [0, 0.08, 0.38]);
+    g.add(cyl(0.012, 0.012, 0.22, 4), C.slate, [0, 0.08, 0.38]);
+    // Main tower.
+    const tx = -0.14, tz = -0.1;
+    g.add(box(0.62, 1.0, 0.5), C.sky, [tx, 0.44, tz]);
+    for (let i = 0; i < 6; i++) g.add(box(0.64, 0.035, 0.52), C.slate, [tx, 0.5 + i * 0.16, tz]);
+    for (const x of [-0.2, 0, 0.2]) g.add(box(0.022, 1.0, 0.022), C.slate, [tx + x, 0.44, tz + 0.26]);
+    g.add(box(0.5, 0.1, 0.4), C.slate, [tx, 1.44, tz]);
+    g.add(box(0.2, 0.1, 0.2), C.stoneDark, [tx + 0.1, 1.54, tz]);
+    g.add(cyl(0.012, 0.012, 0.4, 4), C.ink, [tx - 0.1, 1.54, tz]);
+    g.add(ico(0.03), C.roof, [tx - 0.1, 1.96, tz]);
+    // Sister tower.
+    const sx = 0.36, sz = -0.12;
+    g.add(box(0.3, 0.62, 0.3), '#a5d0ea', [sx, 0.44, sz]);
+    for (let i = 0; i < 4; i++) g.add(box(0.32, 0.03, 0.32), C.slate, [sx, 0.52 + i * 0.15, sz]);
+    g.add(box(0.34, 0.05, 0.34), C.slate, [sx, 1.06, sz]);
+    // Planters.
+    for (const x of [-0.46, 0.46]) {
+      g.add(cyl(0.07, 0.06, 0.1, 7), C.brick, [x, 0.08, 0.34]);
+      g.add(jitter(ico(0.1), 0.03, x > 0 ? 91 : 92), C.pine2, [x, 0.26, 0.34], [0, 0, 0], [1, 1.1, 1]);
     }
-    crate(g, 0.4, 0.1, 0.38, 0.17, 0.2);
-    crate(g, 0.41, 0.27, 0.37, 0.12, -0.2);
-    crate(g, 0.23, 0.1, 0.42, 0.12, 0.5);
-    barrel(g, -0.42, 0.1, 0.38);
-    barrel(g, -0.26, 0.1, 0.42, 0.07, 0.17);
-    return { geo: g.build(), height: 1.7 };
+    return { geo: g.build(), height: 2.0 };
   },
 
   oysters() {
+    // Sushi Bar: counter shop with a noren curtain, a red lantern and a rising-sun sign.
     const g = new Geo();
     g.add(box(0.94, 0.05, 0.92), C.wood);
-    g.add(box(0.8, 0.55, 0.5), C.navy, [0, 0.05, -0.18]);
-    g.add(gable(0.9, 0.3, 0.64), C.white, [0, 0.6, -0.18]);
+    g.add(box(0.8, 0.55, 0.5), C.woodDark, [0, 0.05, -0.18]);
+    g.add(gable(0.9, 0.3, 0.64), C.darkRoof, [0, 0.6, -0.18]);
     g.add(box(0.5, 0.2, 0.03), C.glass, [-0.1, 0.3, 0.075]);
     g.add(box(0.16, 0.38, 0.03), C.woodDark, [0.28, 0.05, 0.075]);
-    stripedCanopy(g, 0.82, 0.2, 0.52, 0.42, 0.26, 6, C.teal);
-    // Scallop sign on the gable end.
-    const shell = new THREE.CylinderGeometry(0.15, 0.15, 0.03, 7, 1, false, -PI / 2, PI);
-    g.add(shell, '#f4b9a6', [0, 0.635, 0.16], [-PI / 2, 0, 0]);
-    for (const a of [-1.0, -0.5, 0, 0.5, 1.0]) g.add(box(0.014, 0.13, 0.012), '#d98a74', [0, 0.635, 0.18], [0, 0, a]);
-    g.add(box(0.09, 0.04, 0.035), '#d98a74', [0, 0.6, 0.165]);
-    // Counter, stools and a plate of oysters.
+    // Noren curtain strips over the doorway.
+    for (let i = 0; i < 3; i++) g.add(box(0.045, 0.2, 0.02), i === 1 ? C.white : C.roof, [0.235 + i * 0.045, 0.2, 0.095]);
+    g.add(box(0.15, 0.02, 0.03), C.ink, [0.28, 0.4, 0.09]);
+    stripedCanopy(g, 0.82, 0.2, 0.52, 0.42, 0.26, 6, C.roof);
+    // Rising-sun sign on the gable end.
+    g.add(cyl(0.13, 0.13, 0.03, 12), C.roof, [0, 0.62, 0.16], [PI / 2, 0, 0]);
+    // Red paper lantern hanging from the eaves.
+    g.add(cyl(0.012, 0.012, 0.08, 4), C.ink, [-0.38, 0.42, 0.33]);
+    g.add(ico(0.07), C.roof, [-0.38, 0.35, 0.33], [0, 0, 0], [1, 1.2, 1]);
+    g.add(cyl(0.035, 0.035, 0.015, 6), C.ink, [-0.38, 0.27, 0.33]);
+    // Counter, stools and a sushi plate.
     g.add(box(0.78, 0.26, 0.1), C.wood, [0, 0.05, 0.16]);
     g.add(box(0.84, 0.04, 0.16), C.woodDark, [0, 0.31, 0.17]);
     for (const x of [-0.26, 0.0, 0.26]) {
       g.add(cyl(0.025, 0.035, 0.18, 5), C.slate, [x, 0.05, 0.38]);
       g.add(cyl(0.07, 0.07, 0.035, 7), C.roof, [x, 0.23, 0.38]);
     }
-    g.add(cyl(0.1, 0.1, 0.015, 8), C.white, [-0.15, 0.35, 0.17]);
-    for (const [dx, dz] of [[-0.04, 0], [0.04, 0.02], [0, -0.04]]) g.add(ico(0.035), C.stone, [-0.15 + dx, 0.37, 0.17 + dz], [0, 0, 0], [1.3, 0.5, 1]);
-    g.add(ico(0.035), C.lemon, [-0.06, 0.37, 0.2]);
+    g.add(box(0.26, 0.015, 0.1), C.woodDark, [-0.18, 0.35, 0.17]);
+    for (const [x, c] of [[-0.26, C.orange], [-0.18, C.pink], [-0.1, C.orange]] as const) {
+      g.add(box(0.06, 0.04, 0.04), C.white, [x, 0.365, 0.17]);
+      g.add(box(0.07, 0.02, 0.045), c, [x, 0.405, 0.17]);
+    }
+    g.add(cyl(0.03, 0.03, 0.05, 7), C.ink, [-0.02, 0.365, 0.17], [0, 0, PI / 2]);
+    g.add(cyl(0.032, 0.032, 0.012, 7), C.white, [0.0, 0.365, 0.17], [0, 0, PI / 2]);
     return { geo: g.build(), height: 0.96 };
   },
 
@@ -481,35 +584,36 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   crabroll() {
+    // Hamburger Stand: red-and-white kiosk with a giant burger on the roof.
     const g = new Geo();
-    g.add(box(0.62, 0.62, 0.52), C.sky, [0, 0, -0.12]);
+    g.add(box(0.62, 0.62, 0.52), C.roof, [0, 0, -0.12]);
     g.add(box(0.66, 0.08, 0.56), C.white, [0, 0, -0.12]);
     g.add(box(0.44, 0.22, 0.03), C.ink, [0, 0.3, 0.145]);
     g.add(box(0.54, 0.04, 0.16), C.wood, [0, 0.28, 0.2]);
     g.add(box(0.76, 0.06, 0.68), C.white, [0, 0.62, -0.08]);
     g.add(box(0.78, 0.05, 0.7), C.roof, [0, 0.6, -0.08]);
-    // Rolls on the counter.
+    // Burgers on the counter.
     for (const x of [-0.14, 0.04]) {
-      g.add(cyl(0.04, 0.04, 0.16, 6), C.goldDark, [x + 0.08, 0.34, 0.21], [0, 0, PI / 2]);
-      g.add(box(0.12, 0.025, 0.04), '#f08a6c', [x, 0.37, 0.21]);
+      g.add(cyl(0.05, 0.05, 0.02, 8), '#e0a35c', [x, 0.325, 0.22]);
+      g.add(cyl(0.05, 0.05, 0.015, 8), '#6b3f2a', [x, 0.345, 0.22]);
+      g.add(new THREE.SphereGeometry(0.05, 8, 4, 0, PI * 2, 0, PI / 2), '#e0a35c', [x, 0.36, 0.22]);
     }
-    // Red crab sign on the roof.
-    const cy = 0.82;
-    g.add(box(0.06, 0.12, 0.06), C.woodDark, [0, 0.68, -0.08]);
-    g.add(ico(0.15), C.cabin, [0, cy, -0.04], [0, 0, 0], [1.3, 0.55, 0.95]);
-    for (const s of [-1, 1]) {
-      g.add(cyl(0.012, 0.012, 0.08, 4), C.cabin, [s * 0.05, cy + 0.04, 0.06]);
-      g.add(ico(0.025), C.ink, [s * 0.05, cy + 0.12, 0.06]);
-      g.add(box(0.16, 0.03, 0.03), C.cabin, [s * 0.2, cy, 0.05], [0, -s * 0.6, s * 0.5]);
-      g.add(ico(0.06), C.roof, [s * 0.27, cy + 0.08, 0.13], [0, 0, 0], [1, 0.8, 1.3]);
-      for (const z of [-0.12, -0.04, 0.03]) g.add(box(0.14, 0.025, 0.025), C.cabin, [s * 0.2, cy - 0.06, z - 0.02], [0, -s * 0.3 * (z + 0.04) * 6, -s * 0.6]);
-    }
-    // Table and stool.
+    // Giant burger sign on the roof.
+    const bx = 0, bz = -0.08, by = 0.68;
+    g.add(box(0.06, 0.16, 0.06), C.woodDark, [bx, by, bz]);
+    g.add(cyl(0.26, 0.26, 0.06, 10), '#e0a35c', [bx, by + 0.14, bz]);
+    g.add(cyl(0.27, 0.27, 0.05, 10), '#6b3f2a', [bx, by + 0.2, bz]);
+    g.add(box(0.5, 0.025, 0.5), C.gold, [bx, by + 0.25, bz], [0, PI / 4, 0]);
+    g.add(cyl(0.29, 0.26, 0.04, 10), C.pine2, [bx, by + 0.27, bz]);
+    g.add(cyl(0.25, 0.25, 0.03, 10), C.roof, [bx, by + 0.31, bz]);
+    g.add(new THREE.SphereGeometry(0.28, 10, 5, 0, PI * 2, 0, PI / 2), '#e0a35c', [bx, by + 0.33, bz], [0, 0, 0], [1, 0.9, 1]);
+    for (const [dx, dz] of [[-0.08, 0.08], [0.08, 0.04], [0, -0.1], [-0.12, -0.06], [0.12, -0.08]] as const) g.add(ico(0.02), C.cream, [bx + dx, by + 0.33 + 0.24, bz + dz], [0, 0, 0], [1, 0.5, 1]);
+    // Table and stools.
     g.add(cyl(0.025, 0.04, 0.26, 5), C.slate, [0.42, 0, 0.42]);
     g.add(cyl(0.13, 0.13, 0.03, 8), C.white, [0.42, 0.26, 0.42]);
-    g.add(cyl(0.06, 0.07, 0.16, 6), C.wood, [0.2, 0, 0.55]);
-    g.add(cyl(0.05, 0.05, 0.16, 6), C.wood, [0.6, 0, 0.22]);
-    return { geo: g.build(), height: 1.05 };
+    g.add(cyl(0.06, 0.07, 0.16, 6), C.roof, [0.2, 0, 0.55]);
+    g.add(cyl(0.05, 0.05, 0.16, 6), C.roof, [0.6, 0, 0.22]);
+    return { geo: g.build(), height: 1.25 };
   },
 
   gazette() {
@@ -543,27 +647,33 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   tollhouse() {
+    // Shopping District: a parade of three colourful shopfronts under one sign tower.
     const g = new Geo();
-    g.add(box(0.34, 0.03, 1.1), C.sand, [0.42, 0, 0]);
-    g.add(box(0.72, 0.08, 0.72), C.stoneDark, [-0.3, 0, -0.06]);
-    g.add(box(0.62, 0.62, 0.62), C.stone, [-0.3, 0.08, -0.06]);
-    g.add(box(0.68, 0.06, 0.68), C.stoneDark, [-0.3, 0.7, -0.06]);
-    g.add(new THREE.ConeGeometry(0.5, 0.44, 4).translate(0, 0.22, 0), C.slate, [-0.3, 0.76, -0.06], [0, PI / 4, 0]);
-    g.add(cyl(0.012, 0.012, 0.3, 4), C.ink, [-0.3, 1.18, -0.06]);
-    g.add(box(0.16, 0.1, 0.012), C.plum, [-0.21, 1.36, -0.06]);
-    g.add(box(0.2, 0.3, 0.03), C.woodDark, [-0.3, 0.08, 0.255]);
-    // Coin emblem over the door.
-    g.add(cyl(0.12, 0.12, 0.03, 12), C.gold, [-0.3, 0.53, 0.25], [PI / 2, 0, 0]);
-    g.add(cyl(0.08, 0.08, 0.04, 12), C.goldDark, [-0.3, 0.53, 0.25], [PI / 2, 0, 0]);
-    // Toll window facing the road, with a little ledge.
-    windowAt(g, 0.015, 0.38, -0.06, 0.24, 0.2, PI / 2);
-    g.add(box(0.08, 0.03, 0.3), C.wood, [0.04, 0.3, -0.06]);
-    // Barrier gate across the road.
-    g.add(box(0.1, 0.36, 0.1), C.white, [0.15, 0, 0.36]);
-    g.add(box(0.1, 0.1, 0.07), C.slate, [0.06, 0.28, 0.36]);
-    for (let i = 0; i < 4; i++) g.add(box(0.12, 0.045, 0.045), i % 2 ? C.white : C.roof, [0.26 + i * 0.12, 0.3, 0.36]);
-    g.add(box(0.06, 0.3, 0.06), C.slate, [0.66, 0, 0.36]);
-    return { geo: g.build(), height: 1.46 };
+    g.add(box(1.5, 0.04, 0.86), C.stone, [0, 0, 0.02]);
+    const shops: [number, string, string][] = [[-0.5, C.pink, C.roof], [0, C.sky, C.teal], [0.5, '#f3d77a', C.plum]];
+    const z0 = -0.2;
+    for (const [x, col, awn] of shops) {
+      g.add(box(0.46, 0.54, 0.46), col, [x, 0.04, z0]);
+      g.add(box(0.5, 0.05, 0.5), C.white, [x, 0.58, z0]);
+      windowAt(g, x - 0.1, 0.18, z0 + 0.235, 0.18, 0.18);
+      g.add(box(0.1, 0.3, 0.03), C.woodDark, [x + 0.12, 0.04, z0 + 0.235]);
+      const sw = 0.46 / 5;
+      for (let i = 0; i < 5; i++) g.add(box(sw, 0.03, 0.2), i % 2 ? C.white : awn, [x - 0.23 + sw * (i + 0.5), 0.36, z0 + 0.34], [0.45, 0, 0]);
+    }
+    // Sign tower on the middle shop, with a shopping bag emblem.
+    g.add(box(0.26, 0.3, 0.2), C.navy, [0, 0.63, z0]);
+    g.add(box(0.2, 0.15, 0.04), C.roof, [0, 0.76, z0 + 0.11]);
+    g.add(new THREE.TorusGeometry(0.04, 0.008, 3, 8, PI), C.white, [0, 0.9, z0 + 0.14]);
+    g.add(box(0.12, 0.08, 0.02), C.white, [0, 0.8, z0 + 0.14]);
+    g.add(cyl(0.012, 0.012, 0.26, 4), C.ink, [0, 0.93, z0]);
+    g.add(box(0.14, 0.08, 0.01), C.gold, [0.07, 1.12, z0]);
+    // Lamps and shopping bags on the pavement.
+    for (const x of [-0.7, 0.7]) lampPost(g, x, 0.04, 0.34, 0.4);
+    for (const [x, c] of [[-0.25, C.roof], [-0.12, C.teal], [0.3, C.plum]] as const) {
+      g.add(box(0.07, 0.09, 0.04), c, [x, 0.04, 0.38]);
+      g.add(new THREE.TorusGeometry(0.02, 0.004, 3, 6, PI), C.white, [x, 0.13, 0.38]);
+    }
+    return { geo: g.build(), height: 1.2 };
   },
 
   warehouse() {
@@ -590,60 +700,115 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   lighthouse() {
+    // Radio Tower: a red-and-white lattice mast with dishes, a beacon and radio waves.
     const g = new Geo();
-    g.add(jitter(dodeca(0.55), 0.12, 31), C.sandSide, [-0.45, 0.05, -0.35], [0, 0, 0], [1, 0.6, 1]);
-    g.add(cyl(0.64, 0.68, 0.5, 8), C.slate);
-    g.add(cyl(0.42, 0.58, 2.3, 8), C.white, [0, 0.5, 0]);
-    g.add(cyl(0.62, 0.62, 0.08, 8), C.slate, [0, 2.8, 0]);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * PI * 2;
-      g.add(box(0.03, 0.22, 0.03), C.slate, [Math.cos(a) * 0.58, 2.88, Math.sin(a) * 0.58]);
+    g.add(cyl(0.7, 0.74, 0.08, 10), C.stone);
+    const H = 2.9, w0 = 0.5, w1 = 0.07, N = 7, y0 = 0.08;
+    const lv = (i: number) => ({ y: y0 + (H * i) / N, w: w0 + ((w1 - w0) * i) / N });
+    for (let i = 0; i < N; i++) {
+      const a = lv(i), b = lv(i + 1), col = i % 2 ? C.white : C.roof;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) strut(g, [sx * a.w, a.y, sz * a.w], [sx * b.w, b.y, sz * b.w], 0.05, col);
+      // Cross braces on each of the four faces.
+      for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]] as const) {
+        strut(g, [ax * a.w, a.y, az * a.w], [bx * b.w, b.y, bz * b.w], 0.022, C.slate);
+      }
+      for (const [ax, az, bx, bz] of [[-1, 1, 1, 1], [1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1]] as const) {
+        strut(g, [ax * b.w, b.y, az * b.w], [bx * b.w, b.y, bz * b.w], 0.025, C.slate);
+      }
     }
-    g.add(new THREE.TorusGeometry(0.58, 0.018, 3, 16), C.slate, [0, 3.1, 0], [PI / 2, 0, 0]);
-    g.add(cyl(0.34, 0.34, 0.42, 8), C.glass, [0, 2.88, 0]);
-    g.add(cyl(0.2, 0.2, 0.3, 8), '#ffe9a8', [0, 2.94, 0]);
-    g.add(cone(0.5, 0.55, 8), C.roof, [0, 3.3, 0]);
-    g.add(ico(0.07), C.slate, [0, 3.88, 0]);
-    g.add(box(0.24, 0.4, 0.05), C.white, [0, 0, 0.64]);
-    g.add(box(0.18, 0.34, 0.06), C.woodDark, [0, 0, 0.645]);
-    g.add(new THREE.TorusGeometry(0.11, 0.035, 4, 10), C.roof, [0.32, 0.3, 0.6], [0, 0.45, 0]);
-    for (const y of [1.2, 1.9]) g.add(box(0.12, 0.18, 0.03), C.glass, [0, y, 0.52 - (y - 0.5) * 0.07], [-0.07, 0, 0]);
-    const beam = new THREE.ConeGeometry(0.42, 5.2, 10, 1, true);
-    beam.translate(0, -2.6, 0);
-    beam.rotateZ(PI / 2);
-    const beam2 = beam.clone().rotateY(PI);
-    const beams = mergeBeams(beam, beam2);
-    return { geo: g.build(), height: 3.95, spinner: { geo: beams, kind: 'beam', pos: [0, 3.0, 0], axis: 'y', speed: 1.1 } };
+    const top = lv(N);
+    g.add(cyl(0.015, 0.025, 0.5, 5), C.slate, [0, top.y, 0]);
+    g.add(box(0.3, 0.025, 0.025), C.slate, [0, top.y + 0.2, 0]);
+    g.add(box(0.025, 0.025, 0.2), C.slate, [0, top.y + 0.32, 0]);
+    g.add(ico(0.045), C.roof, [0, top.y + 0.53, 0]);
+    // Dishes on two faces.
+    for (const [lvl, ry] of [[3, 0], [5, PI / 2]] as const) {
+      const l = lv(lvl);
+      g.add(new THREE.SphereGeometry(0.15, 10, 4, 0, PI * 2, 0, PI / 2), C.white, [Math.sin(ry) * (l.w + 0.1), l.y + 0.05, Math.cos(ry) * (l.w + 0.1)], [-PI / 2 - 0.2, ry, 0]);
+    }
+    // Radio waves around the tip.
+    for (const [r, c] of [[0.22, '#bfe2ea'], [0.38, '#d8f0f5']] as const) {
+      g.add(new THREE.TorusGeometry(r, 0.012, 3, 14, PI * 0.8).rotateZ(-PI * 0.4), c, [0, top.y + 0.53, 0], [0, 0, 0]);
+      g.add(new THREE.TorusGeometry(r, 0.012, 3, 14, PI * 0.8).rotateZ(PI + -PI * 0.4), c, [0, top.y + 0.53, 0], [0, 0, 0]);
+    }
+    // Equipment hut.
+    g.add(box(0.34, 0.24, 0.28), C.white, [0.38, 0.08, 0.4]);
+    g.add(box(0.4, 0.04, 0.34), C.slate, [0.38, 0.32, 0.4]);
+    g.add(box(0.1, 0.16, 0.03), C.woodDark, [0.38, 0.08, 0.545]);
+    return { geo: g.build(), height: 3.5 };
   },
 
   market() {
+    // Shopping Mall: a long glass-fronted block with a vaulted atrium, shop awnings and a pylon sign.
     const g = new Geo();
-    const n = 8;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * PI * 2 + PI / n;
-      const w = 2 * 0.8 * Math.sin(PI / n);
-      g.add(box(w + 0.02, 0.58, 0.04), i % 2 ? C.white : C.roof, [Math.sin(a) * 0.76, 0, Math.cos(a) * 0.76], [0, a, 0]);
+    g.add(box(1.8, 0.06, 1.1), C.stone);
+    const z0 = -0.2;
+    g.add(box(1.5, 0.55, 0.62), '#f2e6d2', [0, 0.06, z0]);
+    g.add(box(1.56, 0.05, 0.68), C.slate, [0, 0.61, z0]);
+    g.add(box(1.5, 0.12, 0.03), C.navy, [0, 0.5, z0 + 0.32]);
+    // Atrium.
+    g.add(box(0.5, 0.55, 0.46), C.glassPale, [0, 0.06, 0.1]);
+    g.add(vault(0.25, 0.46), C.glassPale, [0, 0.61, 0.1], [0, PI / 2, 0]);
+    for (const x of [-0.25, 0, 0.25]) g.add(box(0.025, 0.55, 0.025), C.slate, [x, 0.06, 0.335]);
+    g.add(box(0.2, 0.34, 0.03), C.glass, [0, 0.06, 0.34]);
+    for (let i = 0; i < 4; i++) g.add(new THREE.TorusGeometry(0.25, 0.012, 3, 8, PI), C.slate, [0, 0.61, -0.06 + i * 0.15], [0, 0, 0]);
+    // Shopfronts with awnings.
+    for (const [x, col] of [[-0.5, C.roof], [-0.9 + 0.2, C.teal], [0.5, C.plum], [0.9 - 0.2, C.gold]] as const) {
+      if (Math.abs(x) < 0.45) continue;
+      windowAt(g, x, 0.2, z0 + 0.315, 0.26, 0.2);
+      const sw = 0.3 / 5;
+      for (let i = 0; i < 5; i++) g.add(box(sw, 0.03, 0.18), i % 2 ? C.white : col, [x - 0.15 + sw * (i + 0.5), 0.4, z0 + 0.4], [0.45, 0, 0]);
     }
-    for (let i = 0; i < n; i++) {
-      g.add(new THREE.ConeGeometry(1.0, 0.8, 1, 1, false, (i / n) * PI * 2, (PI * 2) / n), i % 2 ? C.white : C.roof, [0, 0.98, 0]);
-    }
-    g.add(box(0.36, 0.46, 0.06), C.glass, [0, 0, 0.8]);
-    g.add(cyl(0.025, 0.025, 0.5, 5), C.ink, [0, 1.35, 0]);
-    g.add(box(0.28, 0.16, 0.015), C.gold, [0.14, 1.67, 0]);
-    g.add(cyl(0.72, 0.72, 0.02, 8), C.woodDark, [0, 0.56, 0]);
-    return { geo: g.build(), height: 1.85 };
+    for (const [x, w] of [[-0.62, 0.2], [-0.4, 0.14], [0.4, 0.16], [0.62, 0.2]] as const) g.add(box(w, 0.05, 0.035), C.white, [x, 0.53, z0 + 0.335]);
+    // Pylon sign and lamps.
+    g.add(box(0.12, 0.8, 0.1), C.navy, [-0.78, 0.06, 0.42]);
+    g.add(box(0.2, 0.2, 0.06), C.white, [-0.78, 0.8, 0.42]);
+    g.add(box(0.12, 0.04, 0.07), C.roof, [-0.78, 0.88, 0.42]);
+    for (const x of [0.6, 0.85]) lampPost(g, x, 0.06, 0.42, 0.4);
+    g.add(cyl(0.012, 0.012, 0.4, 4), C.ink, [0.62, 0.66, z0 - 0.15]);
+    g.add(box(0.2, 0.12, 0.01), C.teal, [0.72, 0.94, z0 - 0.15]);
+    return { geo: g.build(), height: 1.45 };
   },
 
   windmill() {
+    // Farmers Market: three striped stalls of fresh produce round a bunting pole.
     const g = new Geo();
-    g.add(cyl(0.78, 0.82, 0.25, 8), C.stone);
-    g.add(cyl(0.48, 0.72, 1.4, 8), C.white, [0, 0.25, 0]);
-    g.add(cone(0.6, 0.6, 8), C.darkRoof, [0, 1.62, 0]);
-    g.add(cyl(0.62, 0.62, 0.06, 8), C.woodDark, [0, 1.6, 0]);
-    g.add(box(0.24, 0.42, 0.05), C.woodDark, [0, 0.25, 0.68], [-0.15, 0, 0]);
-    windowAt(g, 0, 1.05, 0.56, 0.14, 0.16);
-    g.add(cyl(0.08, 0.08, 0.3, 6), C.woodDark, [0, 1.52, 0.5], [PI / 2, 0, 0]);
-    return { geo: g.build(), height: 2.25, spinner: { geo: bladeGeo(), kind: 'solid', pos: [0, 1.52, 0.66], axis: 'z', speed: 1.4 } };
+    g.add(cyl(1.0, 1.02, 0.06, 16), '#e7d2ae');
+    const stall = (col: string, fruit: string[]) => {
+      const s = new Geo();
+      s.add(box(0.62, 0.22, 0.26), C.wood, [0, 0, 0]);
+      s.add(box(0.66, 0.04, 0.3), C.woodDark, [0, 0.22, 0]);
+      for (const x of [-0.3, 0.3]) for (const z of [-0.12, 0.12]) s.add(box(0.035, z < 0 ? 0.62 : 0.5, 0.035), C.woodDark, [x, 0, z]);
+      const sw = 0.7 / 6;
+      for (let i = 0; i < 6; i++) s.add(box(sw, 0.03, 0.4), i % 2 ? C.white : col, [-0.35 + sw * (i + 0.5), 0.56, 0], [-0.22, 0, 0]);
+      for (let i = 0; i < 4; i++) {
+        const x = -0.22 + i * 0.15;
+        s.add(box(0.12, 0.05, 0.14), C.wood, [x, 0.26, 0.02]);
+        for (const [dx, dz] of [[-0.025, -0.02], [0.025, -0.02], [0, 0.03]]) s.add(ico(0.034), fruit[i % fruit.length], [x + dx, 0.33, 0.02 + dz]);
+      }
+      s.add(box(0.2, 0.12, 0.2), C.wood, [0.42, 0, 0.12]);
+      s.add(ico(0.05), fruit[0], [0.42, 0.14, 0.12]);
+      return s.build();
+    };
+    g.addGeo(stall(C.roof, ['#d9423a', C.orange, C.pine2, C.lemon]), [-0.5, 0.06, -0.38], [0, 0.55, 0]);
+    g.addGeo(stall(C.teal, [C.orange, C.pine2, C.plum, C.lemon]), [0.52, 0.06, -0.32], [0, -0.5, 0]);
+    g.addGeo(stall(C.gold, [C.pine2, '#d9423a', C.pink, C.orange]), [0.0, 0.06, 0.5], [0, PI, 0]);
+    // Bunting pole in the middle.
+    g.add(cyl(0.025, 0.035, 1.1, 6), C.woodDark, [0, 0.06, 0.02]);
+    const flags = [C.roof, C.gold, C.teal, C.pine2];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2;
+      const ex = Math.sin(a) * 0.4, ez = 0.02 + Math.cos(a) * 0.4;
+      for (let j = 1; j < 4; j++) {
+        const t = j / 4;
+        g.add(new THREE.ConeGeometry(0.045, 0.1, 3).rotateX(PI), flags[(i + j) % flags.length], [ex * t, 1.1 - t * 0.35 - Math.sin(t * PI) * 0.03, 0.02 + (ez - 0.02) * t], [0, a, 0], [1, 1, 0.3]);
+      }
+    }
+    g.add(ico(0.05), C.gold, [0, 1.2, 0.02]);
+    // Barrel of flowers.
+    g.add(cyl(0.1, 0.09, 0.14, 8), C.wood, [-0.2, 0.06, 0.22]);
+    for (const [dx, c] of [[-0.04, C.roof], [0.03, C.lemon], [0, C.pink]] as const) g.add(ico(0.04), c, [-0.2 + dx, 0.24, 0.22]);
+    return { geo: g.build(), height: 1.3 };
   },
 
   observatory() {
@@ -660,86 +825,93 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
     return { geo: g.build(), height: 1.8 };
   },
   townhall() {
+    // Park: a lawn with a fountain, winding paths, benches and shady trees.
     const g = new Geo();
-    g.add(box(1.5, 0.1, 1.1), C.stone);
-    g.add(box(0.6, 0.05, 0.16), C.stone, [0, 0, 0.62]);
-    g.add(box(1.3, 0.66, 0.74), C.cream, [0, 0.1, -0.12]);
-    g.add(box(1.36, 0.06, 0.8), C.white, [0, 0.76, -0.12]);
-    g.add(gable(1.36, 0.34, 0.8), C.roof, [0, 0.82, -0.12]);
-    // Portico.
-    for (const x of [-0.3, -0.1, 0.1, 0.3]) g.add(cyl(0.045, 0.055, 0.56, 7), C.white, [x, 0.1, 0.44]);
-    g.add(box(0.84, 0.06, 0.36), C.white, [0, 0.66, 0.4]);
-    g.add(gable(0.36, 0.18, 0.84), C.white, [0, 0.72, 0.4], [0, PI / 2, 0]);
-    g.add(box(0.24, 0.38, 0.03), C.woodDark, [0, 0.1, 0.255]);
-    for (const x of [-0.5, 0.5]) {
-      windowAt(g, x, 0.36, 0.255, 0.16, 0.22);
-      g.add(jitter(ico(0.12), 0.04, x > 0 ? 51 : 52), C.pine2, [x * 1.22, 0.16, 0.38], [0, 0, 0], [1, 0.8, 1]);
+    g.add(cyl(0.98, 1.0, 0.06, 18), '#88c870');
+    g.add(box(0.2, 0.012, 1.9), C.sand, [0, 0.06, 0]);
+    g.add(box(1.9, 0.012, 0.2), C.sand, [0, 0.06, 0]);
+    g.add(cyl(0.34, 0.34, 0.012, 14), C.sand, [0, 0.06, 0]);
+    // Fountain.
+    g.add(cyl(0.26, 0.28, 0.14, 12), C.stone, [0, 0.06, 0]);
+    g.add(cyl(0.22, 0.22, 0.02, 12), C.sky, [0, 0.19, 0]);
+    g.add(cyl(0.04, 0.06, 0.3, 8), C.stone, [0, 0.2, 0]);
+    g.add(cyl(0.14, 0.05, 0.05, 10), C.stone, [0, 0.42, 0]);
+    g.add(cyl(0.1, 0.1, 0.012, 10), C.sky, [0, 0.47, 0]);
+    g.add(ico(0.045), '#d8f0f5', [0, 0.56, 0]);
+    g.add(ico(0.03), '#d8f0f5', [0.07, 0.4, 0.05]);
+    g.add(ico(0.03), '#d8f0f5', [-0.07, 0.4, -0.05]);
+    // Trees.
+    for (const [x, z, k] of [[-0.55, -0.42, 1.05], [0.58, -0.4, 0.95], [-0.6, 0.32, 0.85], [0.62, 0.3, 0.95]] as const) {
+      g.add(cyl(0.05 * k, 0.07 * k, 0.5 * k, 6), C.woodDark, [x, 0.06, z]);
+      g.add(jitter(ico(0.3 * k), 0.08, Math.round(x * 50 + z * 70 + 200)), C.pine2, [x, 0.5 * k + 0.28 * k, z], [0, 0, 0], [1, 0.9, 1]);
+      g.add(jitter(ico(0.2 * k), 0.06, Math.round(x * 30 + z * 90 + 300)), '#6fb35a', [x + 0.12 * k, 0.5 * k + 0.5 * k, z + 0.04], [0, 0, 0], [1, 0.9, 1]);
     }
-    // Clock tower.
-    g.add(box(0.44, 0.92, 0.44), C.cream, [0, 0.82, -0.18]);
-    g.add(box(0.5, 0.06, 0.5), C.white, [0, 1.74, -0.18]);
-    g.add(cyl(0.17, 0.17, 0.02, 12), C.goldDark, [0, 1.42, 0.035], [PI / 2, 0, 0]);
-    g.add(cyl(0.145, 0.145, 0.03, 12), C.white, [0, 1.42, 0.04], [PI / 2, 0, 0]);
-    g.add(box(0.022, 0.11, 0.012), C.ink, [0, 1.42, 0.07]);
-    g.add(box(0.022, 0.08, 0.012), C.ink, [0, 1.42, 0.07], [0, 0, -2.0]);
-    for (const x of [-0.18, 0.18]) for (const z of [-0.36, 0.0]) g.add(box(0.06, 0.32, 0.06), C.white, [x, 1.8, z]);
-    g.add(cone(0.08, 0.12, 6), C.gold, [0, 1.86, -0.18]);
-    g.add(box(0.48, 0.05, 0.48), C.white, [0, 2.1, -0.18]);
-    g.add(new THREE.ConeGeometry(0.36, 0.5, 4).translate(0, 0.25, 0), C.roof, [0, 2.15, -0.18], [0, PI / 4, 0]);
-    g.add(cyl(0.012, 0.012, 0.3, 4), C.ink, [0, 2.6, -0.18]);
-    g.add(box(0.18, 0.11, 0.012), C.teal, [0.09, 2.78, -0.18]);
-    return { geo: g.build(), height: 2.92 };
+    // Benches facing the fountain.
+    for (const [x, z, ry] of [[0, 0.62, PI], [0, -0.62, 0], [0.62, 0.0, -PI / 2], [-0.62, 0.0, PI / 2]] as const) {
+      const b = new Geo();
+      b.add(box(0.3, 0.025, 0.1), C.wood, [0, 0.1, 0]);
+      b.add(box(0.3, 0.1, 0.02), C.wood, [0, 0.14, -0.05], [-0.15, 0, 0]);
+      for (const s of [-1, 1]) b.add(box(0.025, 0.1, 0.09), C.slate, [s * 0.13, 0, 0]);
+      g.addGeo(b.build(), [x, 0.06, z], [0, ry, 0]);
+    }
+    // Lamps and flower beds.
+    for (const [x, z] of [[-0.34, 0.36], [0.34, -0.36]] as const) lampPost(g, x, 0.06, z, 0.42);
+    for (const [x, z, c] of [[0.38, 0.4, C.roof], [-0.4, -0.38, C.lemon], [0.42, 0.52, C.pink]] as const) {
+      g.add(box(0.22, 0.05, 0.14), C.soil, [x, 0.06, z]);
+      for (let i = 0; i < 4; i++) g.add(ico(0.03), c, [x - 0.08 + i * 0.054, 0.15, z]);
+    }
+    return { geo: g.build(), height: 1.35 };
   },
 
   berries() {
+    // Vineyard: trellised rows of vines with hanging grape bunches.
     const g = new Geo();
     const r = mulberry32(29);
     g.add(cyl(0.85, 0.85, 0.04, 12), C.grass);
-    const rows: [number, number[]][] = [[-0.36, [-0.38, 0, 0.38]], [0.06, [-0.5, -0.17, 0.17, 0.5]]];
     let n = 0;
-    for (const [z, xs] of rows) {
-      g.add(box(xs.length * 0.34 + 0.06, 0.05, 0.34), C.soil, [0, 0.03, z]);
-      for (const x of xs) {
-        const br = 0.16 + r() * 0.03;
-        const cy = 0.08 + br * 0.7;
-        g.add(jitter(ico(br), 0.05, 60 + n), n % 2 ? C.pine : C.pineDark, [x, cy, z], [0, 0, 0], [1, 0.8, 1]);
-        const col = n % 3 === 1 ? C.bramble : C.berry;
-        for (let i = 0; i < 6; i++) {
-          const a = r() * PI * 2, el = 0.1 + r() * 1.0;
-          g.add(new THREE.OctahedronGeometry(0.036), col, [x + Math.cos(a) * Math.cos(el) * br, cy + Math.sin(el) * br * 0.8, z + Math.sin(a) * Math.cos(el) * br]);
+    for (const z of [-0.42, -0.06]) {
+      g.add(box(1.3, 0.04, 0.3), C.soil, [0, 0.03, z]);
+      const half = Math.sqrt(0.85 * 0.85 - z * z) - 0.12;
+      for (const x of [-half, -half / 3, half / 3, half]) g.add(box(0.045, 0.55, 0.045), C.woodDark, [x, 0.04, z]);
+      for (const y of [0.3, 0.52]) g.add(box(half * 2, 0.012, 0.012), C.ink, [0, y, z]);
+      for (let i = 0; i < 6; i++) {
+        const x = -half + 0.12 + (i * (half * 2 - 0.24)) / 5;
+        g.add(jitter(ico(0.13), 0.05, 90 + n), n % 2 ? C.pine : C.pineDark, [x, 0.38, z], [0, 0, 0], [1.1, 1.1, 0.8]);
+        g.add(jitter(ico(0.1), 0.04, 120 + n), C.pine2, [x + 0.1, 0.52, z + (r() - 0.5) * 0.04], [0, 0, 0], [1, 0.8, 0.8]);
+        const col = n % 3 === 0 ? C.pine2 : C.bramble;
+        for (const dz of [-1, 1]) {
+          const bz = z + dz * 0.12;
+          g.add(new THREE.ConeGeometry(0.05, 0.14, 5).rotateX(PI).translate(0, 0.07, 0), col, [x + (r() - 0.5) * 0.06, 0.12, bz]);
+          g.add(ico(0.03), col, [x + 0.03, 0.15, bz + 0.02]);
         }
         n++;
       }
     }
-    // Picking basket and a punnet by the path.
-    g.add(cyl(0.12, 0.09, 0.11, 8), C.wood, [0.3, 0.04, 0.5]);
-    g.add(cyl(0.125, 0.125, 0.025, 8), C.woodDark, [0.3, 0.13, 0.5]);
-    g.add(new THREE.TorusGeometry(0.1, 0.014, 3, 8, PI), C.woodDark, [0.3, 0.15, 0.5]);
-    for (const [dx, dz, c] of [[-0.04, 0, C.berry], [0.04, 0.03, C.bramble], [0.01, -0.05, C.berry], [0.03, 0.05, C.berry]] as const) g.add(ico(0.035), c, [0.3 + dx, 0.16, 0.5 + dz]);
-    g.add(box(0.14, 0.06, 0.14), C.white, [0.0, 0.04, 0.58], [0, 0.3, 0]);
-    for (const [dx, dz] of [[-0.03, -0.02], [0.03, 0.02], [0.02, -0.03]]) g.add(ico(0.03), C.bramble, [dx, 0.11, 0.58 + dz]);
-    return { geo: g.build(), height: 0.5 };
+    // Wine barrel and a basket of grapes by the path.
+    barrel(g, 0.42, 0.04, 0.55, 0.1, 0.22);
+    g.add(cyl(0.12, 0.09, 0.11, 8), C.wood, [-0.1, 0.04, 0.55]);
+    g.add(cyl(0.125, 0.125, 0.025, 8), C.woodDark, [-0.1, 0.13, 0.55]);
+    for (const [dx, dz, c] of [[-0.04, 0, C.bramble], [0.04, 0.03, C.bramble], [0.01, -0.05, C.pine2], [0.03, 0.05, C.bramble]] as const) g.add(ico(0.035), c, [-0.1 + dx, 0.16, 0.55 + dz]);
+    return { geo: g.build(), height: 0.72 };
   },
 
   barley() {
+    // Corn Field: tall green stalks carrying yellow cobs, with a scarecrow.
     const g = new Geo();
     const r = mulberry32(37);
-    g.add(cyl(0.85, 0.85, 0.04, 12), C.straw);
-    // Standing grain at the back, ears nodding on top.
-    for (const [z, w] of [[-0.5, 1.1], [-0.25, 1.3], [0.0, 1.4]] as const) {
-      g.add(box(w, 0.2, 0.16), C.barley, [0, 0.04, z]);
-      const n = Math.round(w / 0.09);
-      for (let i = 0; i < n; i++) {
-        const x = -w / 2 + 0.045 + (i * (w - 0.09)) / (n - 1);
-        g.add(cone(0.035, 0.14, 4), i % 2 ? C.barleyDark : C.barley, [x, 0.22, z + (r() - 0.5) * 0.08], [(r() - 0.5) * 0.4, 0, (r() - 0.5) * 0.4]);
+    g.add(cyl(0.85, 0.85, 0.04, 12), C.soil);
+    for (const [x, z] of [[-0.55, -0.5], [-0.2, -0.55], [0.15, -0.55], [0.5, -0.45], [-0.62, -0.18], [-0.27, -0.22], [0.08, -0.2], [0.43, -0.12], [-0.5, 0.14], [-0.15, 0.1], [0.2, 0.08]] as const) {
+      const h = 0.62 + r() * 0.16;
+      g.add(cyl(0.022, 0.032, h, 5), C.pine2, [x, 0.04, z]);
+      for (let i = 0; i < 3; i++) {
+        const a = r() * PI * 2;
+        g.add(box(0.2, 0.012, 0.045), C.pine, [x + Math.cos(a) * 0.06, 0.14 + i * 0.14, z + Math.sin(a) * 0.06], [0, a, 0.5]);
       }
+      g.add(new THREE.ConeGeometry(0.05, 0.16, 5).translate(0, 0.08, 0), C.lemon, [x + 0.04, 0.36 + r() * 0.1, z], [0, 0, -0.35], [1, 1, 1]);
+      g.add(cone(0.055, 0.08, 5), C.pine, [x + 0.04, 0.46 + r() * 0.1, z], [0, 0, -0.35]);
+      g.add(cone(0.02, 0.1, 4), C.straw, [x, 0.04 + h - 0.02, z]);
     }
-    // Cut stubble in front, with sheaves and a scarecrow.
-    for (const [x, z] of [[-0.6, 0.3], [-0.2, 0.32], [0.2, 0.3]] as const) g.add(box(0.3, 0.012, 0.04), C.barleyDark, [x, 0.04, z]);
-    sheaf(g, -0.42, 0.44);
-    sheaf(g, -0.12, 0.56, 0.9);
-    sheaf(g, 0.16, 0.44, 1.05);
-    const sx = 0.5, sz = 0.36;
+    const sx = 0.52, sz = 0.36;
     g.add(box(0.04, 0.66, 0.04), C.woodDark, [sx, 0.04, sz]);
     g.add(box(0.34, 0.035, 0.035), C.woodDark, [sx, 0.5, sz]);
     g.add(box(0.16, 0.2, 0.08), C.roof, [sx, 0.34, sz]);
@@ -747,7 +919,8 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
     g.add(ico(0.06), C.straw, [sx, 0.62, sz]);
     g.add(cyl(0.1, 0.1, 0.015, 8), C.woodDark, [sx, 0.66, sz]);
     g.add(cone(0.06, 0.1, 6), C.woodDark, [sx, 0.67, sz]);
-    return { geo: g.build(), height: 0.8 };
+    g.add(cyl(0.1, 0.1, 0.1, 6), C.lemon, [-0.4, 0.04, 0.5], [0, 0, 0]);
+    return { geo: g.build(), height: 0.95 };
   },
 
   cidery() {
@@ -761,8 +934,8 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
     g.add(box(0.18, 0.32, 0.03), C.woodDark, [-0.22, 0, z0 + 0.245]);
     windowAt(g, 0.2, 0.32, z0 + 0.245, 0.16, 0.14);
     g.add(box(0.22, 0.12, 0.03), C.gold, [-0.22, 0.36, z0 + 0.26]);
-    g.add(ico(0.04), C.roof, [-0.22, 0.42, z0 + 0.28]);
-    g.add(box(0.01, 0.03, 0.01), C.woodDark, [-0.22, 0.45, z0 + 0.28]);
+    for (const [dx, dy] of [[-0.03, 0], [0.03, 0], [0, -0.035], [-0.015, 0.03], [0.015, 0.03]] as const) g.add(ico(0.025), C.bramble, [-0.22 + dx, 0.41 + dy, z0 + 0.28]);
+    g.add(box(0.01, 0.03, 0.01), C.pine2, [-0.22, 0.45, z0 + 0.28]);
     // Big screw press.
     const px = 0.26, pz = 0.28;
     g.add(cyl(0.19, 0.21, 0.14, 10), C.woodDark, [px, 0, pz]);
@@ -778,59 +951,54 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
     g.add(box(0.06, 0.03, 0.1), C.woodDark, [px, 0.05, pz + 0.24]);
     g.add(cyl(0.06, 0.05, 0.08, 7), C.slate, [px, 0, pz + 0.33]);
     g.add(cyl(0.05, 0.05, 0.01, 7), C.goldDark, [px, 0.075, pz + 0.33]);
-    // Barrels and a crate of apples and lemons.
+    // Barrels and a crate of grapes.
     barrel(g, -0.5, 0, 0.22);
     barrel(g, -0.33, 0, 0.36, 0.075, 0.18);
     barrel(g, -0.47, 0.2, 0.25, 0.07, 0.17);
     crate(g, -0.06, 0, 0.5, 0.2, 0.2);
     const rr = mulberry32(43);
-    for (let i = 0; i < 6; i++) g.add(ico(0.04), i % 2 ? C.lemon : C.roof, [-0.06 + (rr() - 0.5) * 0.12, 0.22, 0.5 + (rr() - 0.5) * 0.12]);
+    for (let i = 0; i < 6; i++) g.add(ico(0.04), i % 3 ? C.bramble : C.pine2, [-0.06 + (rr() - 0.5) * 0.12, 0.22, 0.5 + (rr() - 0.5) * 0.12]);
+    for (const x of [-0.3, -0.22]) {
+      g.add(cyl(0.025, 0.028, 0.1, 6), C.pineDark, [x, 0.0, 0.62]);
+      g.add(cyl(0.012, 0.018, 0.06, 6), C.pineDark, [x, 0.1, 0.62]);
+    }
     return { geo: g.build(), height: 0.95 };
   },
 
   ferry() {
+    // Airport: a runway with a jet, a control tower and a terminal.
     const g = new Geo();
-    g.add(box(1.6, 0.1, 1.1), C.stone);
-    // Berth: a strip of water along the front with the ferry tied up in it.
-    g.add(box(1.38, 0.02, 0.38), C.sky, [0, 0.1, 0.32]);
-    g.add(box(1.4, 0.03, 0.05), C.stoneDark, [0, 0.1, 0.11]);
-    hull(g, 0.05, 0.05, 0.32, 0.17, 0.12, 0.17, 3.6, C.wood, C.white);
-    g.add(box(0.6, 0.17, 0.24), C.white, [-0.06, 0.22, 0.32]);
-    g.add(box(0.56, 0.06, 0.25), C.glass, [-0.06, 0.29, 0.32]);
-    g.add(box(0.66, 0.035, 0.3), C.navy, [-0.06, 0.39, 0.32]);
-    g.add(cyl(0.05, 0.06, 0.16, 7), C.roof, [0.1, 0.42, 0.32]);
-    g.add(cyl(0.055, 0.055, 0.03, 7), C.ink, [0.1, 0.58, 0.32]);
-    g.add(new THREE.TorusGeometry(0.04, 0.014, 4, 8), C.roof, [-0.24, 0.27, 0.445]);
-    g.add(cyl(0.01, 0.01, 0.24, 4), C.ink, [-0.5, 0.22, 0.32]);
-    g.add(box(0.1, 0.06, 0.01), C.teal, [-0.55, 0.4, 0.32]);
-    // Gangway up to the foredeck.
-    g.add(box(0.12, 0.02, 0.26), C.wood, [0.44, 0.15, 0.11], [-0.5, 0, 0]);
-    for (const s of [-1, 1]) g.add(box(0.012, 0.012, 0.26), C.ink, [0.44 + s * 0.06, 0.21, 0.11], [-0.5, 0, 0]);
-    bollard(g, -0.62, 0.1, 0.03);
-    bollard(g, 0.66, 0.1, 0.03);
-    // Terminal hall with a clock tower.
-    const tx = -0.22, tz = -0.3;
-    g.add(box(0.95, 0.5, 0.42), C.cream, [tx, 0.1, tz]);
-    g.add(gable(1.03, 0.26, 0.5), C.teal, [tx, 0.6, tz]);
-    g.add(box(0.2, 0.32, 0.03), C.woodDark, [tx, 0.1, tz + 0.21]);
-    g.add(box(0.36, 0.08, 0.03), C.navy, [tx, 0.46, tz + 0.215]);
-    for (const x of [-0.55, 0.11]) windowAt(g, x, 0.27, tz + 0.21, 0.16, 0.18);
-    g.add(box(0.28, 0.52, 0.28), C.cream, [tx, 0.6, tz]);
-    g.add(box(0.32, 0.05, 0.32), C.white, [tx, 1.12, tz]);
-    g.add(new THREE.ConeGeometry(0.26, 0.32, 4).translate(0, 0.16, 0), C.teal, [tx, 1.17, tz], [0, PI / 4, 0]);
-    g.add(cyl(0.01, 0.01, 0.24, 4), C.ink, [tx, 1.46, tz]);
-    g.add(box(0.14, 0.08, 0.01), C.roof, [tx + 0.07, 1.6, tz]);
-    g.add(cyl(0.1, 0.1, 0.02, 12), C.goldDark, [tx, 0.88, tz + 0.14], [PI / 2, 0, 0]);
-    g.add(cyl(0.085, 0.085, 0.03, 12), C.white, [tx, 0.88, tz + 0.14], [PI / 2, 0, 0]);
-    g.add(box(0.016, 0.07, 0.012), C.ink, [tx, 0.88, tz + 0.175]);
-    g.add(box(0.016, 0.05, 0.012), C.ink, [tx, 0.88, tz + 0.175], [0, 0, -2.1]);
-    // Ticket booth by the gangway.
-    g.add(box(0.26, 0.32, 0.24), C.white, [0.5, 0.1, -0.25]);
-    g.add(box(0.32, 0.04, 0.3), C.roof, [0.5, 0.42, -0.25]);
-    g.add(box(0.18, 0.1, 0.02), C.glass, [0.5, 0.26, -0.125]);
-    g.add(box(0.2, 0.025, 0.06), C.wood, [0.5, 0.24, -0.11]);
-    lampPost(g, 0.18, 0.1, -0.02);
-    return { geo: g.build(), height: 1.7 };
+    g.add(box(1.7, 0.06, 1.1), C.stone);
+    g.add(box(1.64, 0.02, 0.34), C.slate, [0, 0.06, 0.34]);
+    for (let i = 0; i < 6; i++) g.add(box(0.14, 0.005, 0.025), C.white, [-0.68 + i * 0.27, 0.08, 0.34]);
+    // Jet on the runway, nose to +x.
+    const jx = -0.05, jz = 0.34, jy = 0.17;
+    g.add(new THREE.CylinderGeometry(0.075, 0.075, 0.6, 8).rotateZ(PI / 2), C.white, [jx, jy, jz]);
+    g.add(new THREE.ConeGeometry(0.075, 0.16, 8).rotateZ(-PI / 2), C.sky, [jx + 0.38, jy, jz]);
+    g.add(new THREE.ConeGeometry(0.075, 0.14, 8).rotateZ(PI / 2), C.white, [jx - 0.37, jy + 0.01, jz]);
+    g.add(box(0.2, 0.012, 0.62), C.white, [jx + 0.04, jy - 0.02, jz], [0, 0, 0]);
+    g.add(box(0.1, 0.012, 0.22), C.white, [jx - 0.3, jy, jz]);
+    g.add(box(0.1, 0.16, 0.012), C.roof, [jx - 0.3, jy, jz], [0, 0, 0.5]);
+    for (const s of [-1, 1]) g.add(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 6).rotateZ(PI / 2), C.slate, [jx + 0.08, jy - 0.06, jz + s * 0.16]);
+    g.add(box(0.18, 0.02, 0.03), C.sky, [jx + 0.18, jy + 0.05, jz + 0.07]);
+    for (let i = 0; i < 5; i++) g.add(box(0.025, 0.02, 0.012), C.glass, [jx + 0.0 + i * 0.05, jy + 0.03, jz + 0.076]);
+    // Control tower.
+    const tx = 0.55, tz = -0.3;
+    g.add(cyl(0.09, 0.12, 0.8, 8), C.white, [tx, 0.06, tz]);
+    g.add(cyl(0.2, 0.14, 0.12, 8), C.slate, [tx, 0.86, tz]);
+    g.add(cyl(0.2, 0.2, 0.18, 8), C.glass, [tx, 0.98, tz]);
+    g.add(cyl(0.22, 0.22, 0.04, 8), C.slate, [tx, 1.16, tz]);
+    g.add(cone(0.015, 0.2, 4), C.ink, [tx, 1.2, tz]);
+    g.add(ico(0.03), C.roof, [tx, 1.4, tz]);
+    // Terminal with a jet bridge.
+    g.add(box(0.9, 0.24, 0.34), C.cream, [-0.2, 0.06, -0.32]);
+    g.add(box(0.94, 0.05, 0.38), C.navy, [-0.2, 0.3, -0.32]);
+    g.add(box(0.8, 0.1, 0.02), C.glass, [-0.2, 0.14, -0.145]);
+    g.add(box(0.22, 0.16, 0.03), C.woodDark, [-0.2, 0.06, -0.145]);
+    g.add(box(0.05, 0.05, 0.3), C.stoneDark, [0.0, 0.2, -0.0], [0, 0, 0]);
+    g.add(cyl(0.05, 0.05, 0.06, 6), C.slate, [0.0, 0.14, 0.12]);
+    for (const x of [0.28, 0.45]) lampPost(g, x, 0.06, 0.05, 0.3);
+    return { geo: g.build(), height: 1.5 };
   },
 
   carousel() {
@@ -1114,51 +1282,40 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   barge() {
+    // Moving Company: a depot with a loaded box truck, a ramp and furniture waiting to go.
     const g = new Geo();
-    // Stone quay at the back.
-    g.add(box(1.4, 0.12, 0.6), C.stone, [0, 0, -0.4]);
-    g.add(box(1.42, 0.03, 0.05), C.stoneDark, [0, 0.12, -0.12]);
-    bollard(g, -0.62, 0.12, -0.18);
-    // Slipway with the barge up on its cradle.
-    for (const z of [0.22, 0.54]) g.add(box(1.3, 0.04, 0.06), C.woodDark, [0, 0, z]);
-    for (const x of [-0.36, 0, 0.36]) g.add(box(0.1, 0.1, 0.44), C.wood, [x, 0, 0.38]);
-    hull(g, 0, 0.1, 0.38, 0.3, 0.22, 0.2, 1.9, C.wood, C.navy);
-    g.add(box(0.22, 0.2, 0.3), C.white, [-0.4, 0.3, 0.38]);
-    g.add(box(0.26, 0.03, 0.34), C.roof, [-0.4, 0.5, 0.38]);
-    windowAt(g, -0.4, 0.38, 0.535, 0.12, 0.07);
-    crate(g, 0.2, 0.3, 0.32, 0.16, 0.2);
-    crate(g, 0.36, 0.3, 0.46, 0.12, -0.3);
-    g.add(cyl(0.012, 0.012, 0.3, 4), C.ink, [0.12, 0.3, 0.52]);
-    g.add(cyl(0.035, 0.07, 0.08, 7), C.lemon, [0.12, 0.58, 0.52]);
-    // Furniture waiting on the quay: a wardrobe and a sofa.
-    const q = 0.12;
-    g.add(box(0.32, 0.56, 0.18), C.woodDark, [-0.45, q, -0.5]);
-    g.add(box(0.34, 0.04, 0.2), C.wood, [-0.45, q + 0.56, -0.5]);
-    g.add(box(0.012, 0.48, 0.186), C.wood, [-0.45, q + 0.04, -0.5]);
-    for (const s of [-1, 1]) g.add(ico(0.015), C.gold, [-0.45 + s * 0.03, q + 0.3, -0.405]);
-    const sx = -0.03, sz = -0.42;
-    g.add(box(0.46, 0.1, 0.22), C.plum, [sx, q + 0.03, sz]);
-    for (const s of [-1, 1]) g.add(box(0.2, 0.04, 0.18), C.pink, [sx + s * 0.105, q + 0.13, sz + 0.01]);
-    g.add(box(0.46, 0.2, 0.06), C.plum, [sx, q + 0.03, sz - 0.09]);
-    for (const s of [-1, 1]) g.add(box(0.06, 0.16, 0.22), C.plum, [sx + s * 0.22, q + 0.03, sz]);
-    for (const s of [-1, 1]) g.add(box(0.03, 0.03, 0.03), C.ink, [sx + s * 0.2, q, sz]);
-    crate(g, 0.22, q, -0.52, 0.18, 0.15);
-    crate(g, 0.22, q + 0.18, -0.52, 0.13, -0.2);
-    // Cargo crane lowering a crate onto the barge.
-    const mx = 0.52, mz = -0.42, top = 1.5;
-    g.add(box(0.24, 0.1, 0.24), C.slate, [mx, q, mz]);
-    g.add(box(0.08, top - 0.22, 0.08), C.gold, [mx, 0.22, mz]);
-    g.add(box(0.2, 0.16, 0.2), C.orange, [mx, 1.1, mz]);
-    windowAt(g, mx - 0.105, 1.18, mz, 0.12, 0.07, PI / 2);
-    const tx = 0.02, tz = 0.36;
-    const len = Math.hypot(tx - mx, tz - mz);
-    const ang = Math.atan2(-(tz - mz), tx - mx);
-    g.add(box(len + 0.24, 0.06, 0.06), C.gold, [(mx + tx) / 2 - 0.12 * Math.cos(ang), top - 0.06, (mz + tz) / 2 + 0.12 * Math.sin(ang)], [0, ang, 0]);
-    g.add(box(0.13, 0.12, 0.12), C.slate, [mx - 0.2 * Math.cos(ang), top - 0.16, mz + 0.2 * Math.sin(ang)], [0, ang, 0]);
-    g.add(cone(0.04, 0.12, 4), C.gold, [mx, top, mz]);
-    g.add(box(0.008, 0.56, 0.008), C.ink, [tx, top - 0.62, tz]);
-    crate(g, tx, top - 0.8, tz, 0.16, 0.3);
-    return { geo: g.build(), height: 1.62 };
+    g.add(box(1.6, 0.06, 1.1), C.stone);
+    // Depot.
+    const z0 = -0.38;
+    g.add(box(1.3, 0.55, 0.42), C.navy, [0, 0.06, z0]);
+    g.add(box(1.36, 0.05, 0.48), C.white, [0, 0.61, z0]);
+    g.add(box(1.0, 0.16, 0.03), C.gold, [0, 0.4, z0 + 0.22]);
+    for (const [x, w] of [[-0.36, 0.14], [-0.17, 0.1], [0, 0.12], [0.16, 0.1], [0.34, 0.16]] as const) g.add(box(w, 0.07, 0.035), C.ink, [x, 0.445, z0 + 0.22]);
+    for (const x of [-0.3, 0.3]) {
+      g.add(box(0.3, 0.3, 0.03), C.slate, [x, 0.06, z0 + 0.22]);
+      for (let i = 0; i < 4; i++) g.add(box(0.3, 0.012, 0.035), C.stoneDark, [x, 0.1 + i * 0.07, z0 + 0.22]);
+    }
+    g.add(box(0.12, 0.3, 0.03), C.woodDark, [0.0, 0.06, z0 + 0.22]);
+    // Box truck facing +x.
+    const tz = 0.32;
+    g.add(box(0.62, 0.3, 0.3), C.white, [-0.1, 0.1, tz]);
+    g.add(box(0.64, 0.04, 0.32), C.roof, [-0.1, 0.4, tz]);
+    g.add(box(0.5, 0.05, 0.02), C.roof, [-0.1, 0.24, tz + 0.152]);
+    g.add(box(0.22, 0.2, 0.28), C.roof, [0.32, 0.1, tz]);
+    g.add(box(0.03, 0.12, 0.2), C.glass, [0.435, 0.2, tz]);
+    g.add(box(0.2, 0.06, 0.3), C.slate, [0.34, 0.07, tz]);
+    for (const x of [-0.3, 0.05, 0.34]) for (const s of [-1, 1]) g.add(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8).rotateX(PI / 2), C.ink, [x, 0.11, tz + s * 0.15]);
+    // Ramp at the back, with a crate and sofa waiting.
+    g.add(box(0.2, 0.01, 0.26), C.wood, [-0.5, 0.1, tz], [0, 0, 0.35]);
+    g.add(box(0.36, 0.09, 0.18), C.plum, [-0.62, 0.06, 0.62]);
+    g.add(box(0.36, 0.16, 0.05), C.plum, [-0.62, 0.06, 0.55]);
+    for (const s of [-1, 1]) g.add(box(0.15, 0.04, 0.14), C.pink, [-0.62 + s * 0.085, 0.15, 0.63]);
+    g.add(box(0.2, 0.4, 0.14), C.woodDark, [0.42, 0.06, 0.62]);
+    g.add(box(0.012, 0.36, 0.144), C.wood, [0.42, 0.08, 0.62]);
+    crate(g, 0.62, 0.06, 0.12, 0.18, 0.3);
+    crate(g, 0.62, 0.24, 0.12, 0.14, -0.2);
+    crate(g, 0.45, 0.06, 0.05, 0.15, 0.1);
+    return { geo: g.build(), height: 1.0 };
   },
 
   museum() {
@@ -1203,39 +1360,39 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 
   brewery() {
+    // Soda Bottling Plant: bottle tanks piped into a plant with a giant soda bottle on the roof.
     const g = new Geo();
     const z0 = -0.36;
     g.add(box(1.2, 0.08, 0.6), C.stoneDark, [0, 0, z0]);
-    g.add(box(1.14, 0.72, 0.54), C.brick, [0, 0.08, z0]);
-    g.add(box(1.16, 0.04, 0.56), C.cream, [0, 0.46, z0]);
-    g.add(gable(1.24, 0.34, 0.68), C.slate, [0, 0.8, z0]);
-    g.add(box(0.3, 0.14, 0.18), C.white, [-0.15, 1.04, z0]);
-    g.add(gable(0.36, 0.08, 0.24), C.slate, [-0.15, 1.18, z0]);
-    g.add(box(0.2, 1.62, 0.2), C.brick, [0.42, 0.08, z0 - 0.12]);
-    g.add(box(0.22, 0.05, 0.22), C.cream, [0.42, 1.5, z0 - 0.12]);
-    g.add(box(0.26, 0.06, 0.26), C.slate, [0.42, 1.7, z0 - 0.12]);
+    g.add(box(1.14, 0.62, 0.54), C.sky, [0, 0.08, z0]);
+    g.add(box(1.16, 0.04, 0.56), C.white, [0, 0.4, z0]);
+    g.add(box(1.2, 0.05, 0.6), C.navy, [0, 0.7, z0]);
     const fz = z0 + 0.275;
-    g.add(box(0.26, 0.38, 0.03), C.woodDark, [-0.25, 0.08, fz]);
-    for (const x of [0.12, 0.38]) windowAt(g, x, 0.24, fz, 0.13, 0.16);
-    g.add(box(0.3, 0.16, 0.03), C.gold, [-0.25, 0.56, fz + 0.01]);
-    g.add(box(0.08, 0.09, 0.02), C.goldDark, [-0.25, 0.58, fz + 0.03]);
-    g.add(box(0.09, 0.03, 0.025), C.white, [-0.25, 0.67, fz + 0.03]);
-    // Copper kettles, piped into the brewhouse.
-    g.add(box(0.9, 0.08, 0.38), C.stone, [-0.12, 0, 0.22]);
-    for (const [x, z] of [[-0.38, 0.22], [0.08, 0.24]] as const) {
-      g.add(cyl(0.19, 0.21, 0.32, 10), C.copper, [x, 0.08, z]);
-      g.add(cyl(0.215, 0.215, 0.03, 10), C.copperDark, [x, 0.14, z]);
-      g.add(new THREE.SphereGeometry(0.19, 10, 4, 0, PI * 2, 0, PI / 2), C.copper, [x, 0.4, z]);
-      g.add(cyl(0.03, 0.03, 0.3, 6), C.copperDark, [x, 0.56, z]);
-      g.add(cyl(0.03, 0.03, z - fz, 6), C.copperDark, [x, 0.84, fz], [PI / 2, 0, 0]);
-      g.add(box(0.12, 0.08, 0.02), C.ink, [x, 0.08, z + 0.205]);
+    g.add(box(0.26, 0.38, 0.03), C.woodDark, [-0.3, 0.08, fz]);
+    for (const x of [0.04, 0.34]) windowAt(g, x, 0.24, fz, 0.2, 0.16);
+    g.add(box(0.6, 0.1, 0.03), C.roof, [0.19, 0.5, fz + 0.01]);
+    g.add(box(0.5, 0.025, 0.035), C.white, [0.19, 0.54, fz + 0.012]);
+    // Giant soda bottle on the roof.
+    const bx = 0.32, bz = z0;
+    g.add(cyl(0.13, 0.13, 0.42, 10), C.roof, [bx, 0.75, bz]);
+    g.add(cyl(0.133, 0.133, 0.1, 10), C.white, [bx, 0.88, bz]);
+    g.add(new THREE.SphereGeometry(0.13, 10, 4, 0, PI * 2, 0, PI / 2), C.roof, [bx, 1.17, bz]);
+    g.add(cyl(0.045, 0.05, 0.2, 8), C.roof, [bx, 1.26, bz]);
+    g.add(cyl(0.06, 0.06, 0.05, 8), C.gold, [bx, 1.46, bz]);
+    // Tanks at the side, piped into the plant.
+    g.add(box(0.9, 0.06, 0.38), C.stone, [-0.12, 0, 0.22]);
+    for (const [x, z, c] of [[-0.38, 0.22, C.roof], [0.08, 0.24, C.teal]] as const) {
+      g.add(cyl(0.18, 0.18, 0.46, 10), C.white, [x, 0.06, z]);
+      g.add(cyl(0.185, 0.185, 0.14, 10), c, [x, 0.2, z]);
+      g.add(new THREE.SphereGeometry(0.18, 10, 4, 0, PI * 2, 0, PI / 2), C.stoneDark, [x, 0.52, z]);
+      g.add(cyl(0.025, 0.025, z - fz, 6), C.slate, [x, 0.36, fz], [PI / 2, 0, 0]);
     }
-    // Stacked kegs.
-    barrel(g, 0.44, 0, 0.4, 0.085, 0.2);
-    barrel(g, 0.62, 0, 0.3, 0.085, 0.2);
-    barrel(g, 0.6, 0, 0.5, 0.085, 0.2);
-    barrel(g, 0.56, 0.2, 0.4, 0.08, 0.19);
-    return { geo: g.build(), height: 1.78 };
+    // Crates of bottles.
+    for (const [x, z, c] of [[0.42, 0.4, C.roof], [0.6, 0.3, C.teal], [0.58, 0.5, C.gold]] as const) {
+      g.add(box(0.15, 0.1, 0.15), C.white, [x, 0.0, z]);
+      for (const [dx, dz] of [[-0.04, -0.04], [0.04, -0.04], [-0.04, 0.04], [0.04, 0.04]]) g.add(cyl(0.025, 0.025, 0.11, 6), c, [x + dx, 0.1, z + dz]);
+    }
+    return { geo: g.build(), height: 1.6 };
   },
 
   lab() {
@@ -1315,21 +1472,9 @@ const BUILDERS: Record<CardId, () => ModelDef> = {
   },
 };
 
-// The Harbor Gazette was drawn as a building; it is a landmark now, so grow it to sit with the others.
+// The Publisher was drawn as a building; it is a landmark now, so grow it to sit with the others.
 const gazetteOffice = BUILDERS.gazette;
 BUILDERS.gazette = () => grown(gazetteOffice(), AUTHORED_R.landmark / AUTHORED_R.building);
-
-function bladeGeo(): THREE.BufferGeometry {
-  const b = new Geo();
-  b.add(cyl(0.11, 0.11, 0.1, 8), C.woodDark, [0, 0, 0], [PI / 2, 0, 0]);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * PI * 2 + PI / 4;
-    const dx = -Math.sin(a), dy = Math.cos(a);
-    b.add(box(0.05, 0.82, 0.04), C.woodDark, [0, 0, 0.03], [0, 0, a]);
-    b.add(box(0.22, 0.6, 0.02).translate(0.13, 0, 0), C.cream, [dx * 0.2, dy * 0.2, 0.05], [0, 0, a]);
-  }
-  return b.build();
-}
 
 /** The Inventor's Lab's wall gear, facing +z around its axle. */
 function gearGeo(): THREE.BufferGeometry {
@@ -1343,13 +1488,6 @@ function gearGeo(): THREE.BufferGeometry {
   }
   for (let i = 0; i < 4; i++) b.add(new THREE.BoxGeometry(0.03, 0.24, 0.052), C.gold, [0, 0, 0], [0, 0, (i * PI) / 4]);
   return b.build();
-}
-
-function mergeBeams(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = new Geo();
-  g.add(a, '#fff3b0');
-  g.add(b, '#fff3b0');
-  return g.build();
 }
 
 const cache = new Map<CardId, ModelDef>();

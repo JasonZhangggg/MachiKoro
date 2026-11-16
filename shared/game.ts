@@ -24,9 +24,9 @@ export type Phase =
   | { t: 'roll' }
   /** Version 1's Observatory: keep this roll or throw again. */
   | { t: 'confirm'; dice: number[] }
-  /** A grand building the roller must act on (Customs House) or may act on (Trading House); `later` queues the rest. */
+  /** A grand building the roller must act on (TV Station) or may act on (Business Center); `later` queues the rest. */
   | { t: 'choose'; dice: number[]; card: BuildingId; later: BuildingId[] }
-  /** Version 2's Moving Barge: the roller must give an establishment to `to`. */
+  /** Version 2's Moving Company: the roller must give an establishment to `to`. */
   | { t: 'give'; dice: number[]; to: PlayerId }
   | { t: 'build'; dice: number[] }
   | { t: 'over'; winner: PlayerId };
@@ -80,7 +80,7 @@ export type GameEvent =
   | { t: 'income'; card: CardId; from: Source; to: PlayerId; amount: number }
   /** Coins from the bank granted by a landmark, or by being broke at build time (`card` null). */
   | { t: 'bonus'; player: PlayerId; card: LandmarkId | null; amount: number }
-  /** The Town Hall shared everyone's coins out evenly. */
+  /** The Park shared everyone's coins out evenly. */
   | { t: 'pooled'; player: PlayerId; coins: Record<PlayerId, number> }
   | { t: 'swapped'; player: PlayerId; target: PlayerId; gave: BuildingId; took: BuildingId }
   | { t: 'gave'; player: PlayerId; to: PlayerId; card: BuildingId }
@@ -293,7 +293,7 @@ function resolveIncome(s: GameState, dice: number[]): { events: GameEvent[]; cho
   return { events, choices };
 }
 
-/** Establishments a player could hand over (Trading House, Moving Barge). Version 1 keeps grand buildings out of trades. */
+/** Establishments a player could hand over (Business Center, Moving Company). Version 1 keeps grand buildings out of trades. */
 export function tradeable(s: GameState, p: Player): BuildingId[] {
   return rules(s).buildingIds.filter((b) => p.buildings[b] > 0 && (s.version === 'v2' || bdef(s, b).kind !== 'grand'));
 }
@@ -309,7 +309,7 @@ function choiceOpen(s: GameState, card: BuildingId): boolean {
 /** The player on the roller's right: the previous seat, since play goes clockwise. */
 const rightOf = (s: GameState) => s.players[(s.current - 1 + s.players.length) % s.players.length];
 
-/** Moves to the next pending grand-building choice, then the Moving Barge, then building. */
+/** Moves to the next pending grand-building choice, then the Moving Company, then building. */
 function nextChoice(s: GameState, dice: number[], queue: BuildingId[], bargeDone = false): GameEvent[] {
   const open = queue.filter((c) => choiceOpen(s, c));
   if (open.length) {
@@ -580,7 +580,7 @@ export function apply(state: GameState, actor: PlayerId, action: Action, rng: Rn
   switch (action.t) {
     case 'roll': {
       if (ph.t !== 'roll') return fail('Not time to roll');
-      if (!diceAllowed(s, me).includes(action.dice)) return fail('Build the Lighthouse to roll two dice');
+      if (!diceAllowed(s, me).includes(action.dice)) return fail('Build the Radio Tower to roll two dice');
       return done(settleRoll(s, rollDice(action.dice, rng), false));
     }
     case 'reroll': {

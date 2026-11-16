@@ -151,7 +151,7 @@ export class Ui {
   private status: HTMLElement;
   private sub: HTMLElement;
   private btns: Record<'roll1' | 'roll2' | 'keep' | 'reroll' | 'skip' | 'pass' | 'nudge' | 'market', HTMLButtonElement>;
-  /** Rival buttons for the Customs House. */
+  /** Rival buttons for the TV Station. */
   private robRow: HTMLElement;
   private robKey = '';
   private lobbyOpts: HTMLElement;
@@ -287,7 +287,7 @@ export class Ui {
       h('div', { class: 'bar-text' }, this.status, this.sub),
       h('div', { class: 'bar-btns' }, this.robRow, Object.values(this.btns)),
     );
-    this.swapEl = h('section', { class: 'swap panel', 'aria-label': 'Trading House' });
+    this.swapEl = h('section', { class: 'swap panel', 'aria-label': 'Business Center' });
 
     this.marketCoins = coin(0, 'big market-coins');
     this.marketCoins.replaceChildren(h('i'), h('span'));
@@ -601,7 +601,7 @@ export class Ui {
         sub = 'Pick one of yours and one of a rival’s, or skip';
       }
     } else if (ph.t === 'give') {
-      status = `Moving Barge: give an establishment to ${s.players.find((p) => p.id === ph.to)?.name ?? 'your right'}`;
+      status = `Moving Company: give an establishment to ${s.players.find((p) => p.id === ph.to)?.name ?? 'your right'}`;
       sub = 'You rolled doubles, so one of yours moves to the player on your right';
     } else if (ph.t === 'build') {
       status = 'Build something, or pass';
@@ -639,7 +639,7 @@ export class Ui {
     }));
   }
 
-  /** The Trading House picker (one of yours for one of a rival's) and the Moving Barge picker (one of yours to give away). */
+  /** The Business Center picker (one of yours for one of a rival's) and the Moving Company picker (one of yours to give away). */
   private renderSwap(v: ViewModel) {
     const s = v.state;
     const ph = s.phase;
@@ -683,7 +683,7 @@ export class Ui {
         this.swapGive ? `Give ${nameOf(this.swapGive)} to ${to?.name ?? ''}` : 'Pick one to give');
       go.disabled = !this.swapGive;
       this.swapEl.replaceChildren(
-        h('h3', null, 'Moving Barge'),
+        h('h3', null, 'Moving Company'),
         h('p', { class: 'muted' }, `You rolled doubles. One of your establishments must go to ${to?.name ?? 'the player on your right'}.`),
         mineGroup('You give'),
         h('div', { class: 'row' }, go),
@@ -781,7 +781,7 @@ export class Ui {
     const summary = (): HTMLElement[] => me ? [
       h('div', { class: 'od-sum' },
         h('span', { class: 'od-key one' }, '1 die'), h('b', null, `${avg(ev1)} a roll`),
-        h('span', { class: 'od-key two' }, '2 dice'), h('b', null, canTwo ? `${avg(ev2)} a roll` : 'needs the Lighthouse'),
+        h('span', { class: 'od-key two' }, '2 dice'), h('b', null, canTwo ? `${avg(ev2)} a roll` : 'needs the Radio Tower'),
       ),
       h('p', { class: 'muted' }, ev2 > ev1 + 0.05 && canTwo ? 'Two dice pay you more on average right now.' : ev1 > ev2 + 0.05 ? 'One die pays you more on average right now.' : 'One die and two dice pay about the same right now.'),
       h('p', { class: 'muted small' }, 'Hover or tap a number to see what it does.'),
@@ -888,7 +888,7 @@ export class Ui {
 
   // ---- effects -------------------------------------------------------------------------------
 
-  /** A label that rises and fades above a point on the board, e.g. "+3 Bakehouse" over an island. */
+  /** A label that rises and fades above a point on the board, e.g. "+3 Bakery" over an island. */
   floatAt(at: { x: number; y: number } | null, amount: number, label: string) {
     if (!at) return;
     const f = h('div', { class: `float3d ${amount > 0 ? 'up' : 'down'}`, style: `left:${at.x}px;top:${at.y}px` },
@@ -990,7 +990,7 @@ export class Ui {
     this.over.replaceChildren(h('div', { class: 'over-card panel' },
       h('div', { class: 'trophy' }, '🏆'),
       h('h2', null, winner === v.me ? 'You win!' : `${w?.name ?? 'Someone'} wins!`),
-      h('p', { class: 'muted' }, w && w.landmarks.includes('rocket') ? 'The Rocket Silo launched!' : `${rules(s).goal} landmarks built.`),
+      h('p', { class: 'muted' }, w && w.landmarks.includes('rocket') ? 'The Launch Pad launched!' : `${rules(s).goal} landmarks built.`),
       h('ol', { class: 'standings' }, ranked.map((p) => h('li', { style: `--seat:${SEAT_COLORS[p.seat % SEAT_COLORS.length]}` },
         h('i', { class: 'seat' }),
         h('span', { class: 'pname' }, p.id === v.me ? `${p.name} (you)` : p.name),

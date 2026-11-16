@@ -57,7 +57,7 @@ export const LOTS: Record<BuildingId, Lot> = {
   crabroll: { x: DX, z: 2 * DZ, r: B },
   cidery: { x: 2 * DX, z: 2 * DZ, r: B },
 
-  kelp: { x: -5.6, z: 5.6, r: 1.0, water: true },
+  kelp: { x: -2.7, z: 4.75, r: 0.8 },
 };
 
 /** Decorative scenery that must stay clear of every lot (checked by tests/layout.test.ts). */

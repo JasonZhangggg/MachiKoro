@@ -598,7 +598,7 @@ export class GameController {
       }
       sound.coin();
       const each = Object.values(e.coins)[0] ?? 0;
-      const text = `${this.name(e.player, true)} built the Town Hall: everyone now has ${each} coins`;
+      const text = `${this.name(e.player, true)} built the Park: everyone now has ${each} coins`;
       this.ui.log(text);
       this.ui.toast(text, 'big');
     },
@@ -619,7 +619,7 @@ export class GameController {
         const roller = this.shown?.players[this.shown.current];
         if (roller) this.world.focus(roller.id);
       }, 1200);
-      const text = `${this.name(e.player, true)} gave ${e.player === this.me ? 'your' : 'their'} ${nameOf(e.card)} to ${this.name(e.to)} (Moving Barge)`;
+      const text = `${this.name(e.player, true)} gave ${e.player === this.me ? 'your' : 'their'} ${nameOf(e.card)} to ${this.name(e.to)} (Moving Company)`;
       this.ui.log(text);
       if (e.player === this.me || e.to === this.me) this.ui.toast(text, e.to === this.me ? 'good' : 'bad');
     },

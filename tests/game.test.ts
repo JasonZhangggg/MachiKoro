@@ -69,7 +69,7 @@ describe('lobby', () => {
 });
 
 describe('version 1', () => {
-  it('starts everyone with 3 coins, a Kelp Bed and a Bakehouse', () => {
+  it('starts everyone with 3 coins, a Wheat Field and a Bakery', () => {
     const s = game('v1');
     expect(s.phase.t).toBe('roll');
     for (const p of s.players) {
@@ -95,7 +95,7 @@ describe('version 1', () => {
     expect(coins(s)).toEqual([1, 5]);
   });
 
-  it('needs the Lighthouse for two dice', () => {
+  it('needs the Radio Tower for two dice', () => {
     const s = game('v1');
     expect(apply(s, 'a', { t: 'roll', dice: 2 }, faces(1, 1)).ok).toBe(false);
     expect(apply(s, 'b', { t: 'roll', dice: 1 }, faces(1)).ok).toBe(false);
@@ -118,7 +118,7 @@ describe('version 1', () => {
     expect(apply(s, 'a', { t: 'build', card: 'festival' }, faces(1)).ok).toBe(false);
   });
 
-  it('lets the Customs House take 5 from the rival the roller picks', () => {
+  it('lets the TV Station take 5 from the rival the roller picks', () => {
     let s = game('v1', ['c']);
     s.players[0].buildings.customs = 1;
     s.players[0].landmarks = ['lighthouse'];
@@ -132,7 +132,7 @@ describe('version 1', () => {
     expect(s.phase.t).toBe('build');
   });
 
-  it('runs the Festival Plaza, then Customs, then the Trading House, which never trades grand buildings', () => {
+  it('runs the Stadium, then the TV Station, then the Business Center, which never trades grand buildings', () => {
     let s = game('v1', ['c']);
     Object.assign(s.players[0].buildings, { festival: 1, customs: 1, exchange: 1 });
     s.players[0].landmarks = ['lighthouse'];
@@ -157,7 +157,7 @@ describe('version 1', () => {
     expect(s.players[0].coins).toBe(6);
   });
 
-  it('boosts bread and cup buildings with the Harbor Market and pays 5 for the Stone Quarry', () => {
+  it('boosts bread and cup buildings with the Shopping Mall and pays 5 for the Mine', () => {
     let s = game('v1');
     s.players[0].landmarks = ['market', 'lighthouse'];
     s.players[1].buildings.quarry = 1;
@@ -170,7 +170,7 @@ describe('version 1', () => {
     expect(s.players[1].coins).toBe(4 + 5);
   });
 
-  it('offers an Observatory reroll exactly once, and a Windmill turn on doubles', () => {
+  it('offers an Observatory reroll exactly once, and a Farmers Market turn on doubles', () => {
     let s = game('v1');
     s.players[0].landmarks = ['observatory', 'lighthouse', 'windmill'];
     s = act(s, 'a', { t: 'roll', dice: 1 }, faces(6));
@@ -249,7 +249,7 @@ describe('version 2', () => {
 
   it('pays taverns counter-clockwise until the roller runs dry (the rulebook’s example)', () => {
     let s = game('v2', ['c']);
-    // a rolls 3 with 3 coins; c (on a's right) has one Harbor Tavern, b has two.
+    // a rolls 3 with 3 coins; c (on a's right) has one Café, b has two.
     s.players[2].buildings.tavern = 1;
     s.players[1].buildings.tavern = 2;
     s.players[0].coins = 3;
@@ -257,7 +257,7 @@ describe('version 2', () => {
     expect(coins(s)).toEqual([0 + 1, 5 + 1, 5 + 2]);
   });
 
-  it('prices landmarks by how many you own, with the Savings Bank and Observatory discounts', () => {
+  it('prices landmarks by how many you own, with the Loan Office and Observatory discounts', () => {
     const s = game('v2', ['c']);
     const a = s.players[0];
     expect(priceOf(s, a, 'bistro')).toBe(10);
@@ -271,7 +271,7 @@ describe('version 2', () => {
     expect(priceOf(s, a, 'rocket')).toBe(18);
   });
 
-  it('allows the Savings Bank only before your first landmark once every rival has one', () => {
+  it('allows the Loan Office only before your first landmark once every rival has one', () => {
     let s = game('v2', ['c']);
     offer(s, 'bank');
     s.players[0].coins = 20;
@@ -293,7 +293,7 @@ describe('version 2', () => {
     expect(s.players[0].coins).toBe(5 + 6);
   });
 
-  it('pays the Inventor’s Lab on 12, the Bell Chapel on doubles, and the Sailors’ Inn on a fruitless two-dice roll', () => {
+  it('pays the Tech Startup on 12, the Temple on doubles, and the Charterhouse on a fruitless two-dice roll', () => {
     let s = game('v2');
     s.players[1].landmarks = ['lab', 'chapel'];
     s.players[0].landmarks = ['inn'];
@@ -307,7 +307,7 @@ describe('version 2', () => {
     expect(coins(s)[0]).toBe(15);
   });
 
-  it('gives one extra turn for doubles with the Carousel and for building the Lighthouse, never two', () => {
+  it('gives one extra turn for doubles with the Amusement Park and for building the Radio Tower, never two', () => {
     let s = game('v2');
     s.players[1].landmarks = ['carousel'];
     offer(s, 'lighthouse');
@@ -320,7 +320,7 @@ describe('version 2', () => {
     expect(s.players[s.current].id).toBe('b');
   });
 
-  it('makes the roller give an establishment to their right after doubles with the Moving Barge', () => {
+  it('makes the roller give an establishment to their right after doubles with the Moving Company', () => {
     let s = game('v2', ['c']);
     s.players[2].landmarks = ['barge'];
     s.players[0].buildings.kelp = 1;
@@ -333,7 +333,7 @@ describe('version 2', () => {
     expect(s.phase.t).toBe('build');
   });
 
-  it('pays 5 to anyone who builds nothing once the Ferry Terminal is up', () => {
+  it('pays 5 to anyone who builds nothing once the Airport is up', () => {
     let s = game('v2');
     s.players[1].landmarks = ['ferry'];
     s = act(s, 'a', { t: 'roll', dice: 1 }, faces(5));
@@ -366,7 +366,7 @@ describe('version 2', () => {
     expect(coins(s)).toEqual([8, 8, 8]);
   });
 
-  it('halves rivals with more than 10 coins with the Tollhouse, and runs each grand copy', () => {
+  it('halves rivals with more than 10 coins with the Shopping District, and runs each grand copy', () => {
     let s = game('v2', ['c']);
     s.players[0].buildings.tollhouse = 1;
     s.players[0].buildings.festival = 2;
@@ -383,7 +383,7 @@ describe('version 2', () => {
     expect(coins(s)).toEqual([10 + 12, 0, 4]);
   });
 
-  it('lets the Trading House give itself away', () => {
+  it('lets the Business Center give itself away', () => {
     let s = game('v2');
     s.players[0].buildings.exchange = 1;
     s.players[1].buildings.quarry = 1;
@@ -393,7 +393,7 @@ describe('version 2', () => {
     expect(s.players[1].buildings).toMatchObject({ exchange: 1, quarry: 0 });
   });
 
-  it('wins on the third landmark, or at once with the Rocket Silo', () => {
+  it('wins on the third landmark, or at once with the Launch Pad', () => {
     let s = offer(game('v2'), 'bistro');
     s.players[0].landmarks = ['ferry', 'lab'];
     s.players[0].coins = 22;

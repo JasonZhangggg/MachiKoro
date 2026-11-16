@@ -6,8 +6,8 @@ A multiplayer 3D dice-and-building game for 2 to 5 players. Each player grows a 
 
 The host picks the rules in the lobby:
 
-- **Version 1 (classic), 2–4 players.** Everyone starts with a Kelp Bed, a Bakehouse and 3 coins. Every establishment is for sale. You roll one die until you build the Lighthouse, and the first to build all four landmarks (Lighthouse, Harbor Market, Windmill, Observatory) wins.
-- **Version 2, 2–5 players.** Everyone starts with 5 coins and nothing built, then plays three opening build rounds. The market shows three rows of five different cards: establishments for rolls 1–6, for rolls 7–12, and landmarks. You may roll one or two dice from the first turn. Landmarks get dearer with each one you own (for example 10 / 14 / 22). Some act once when built, others last all game, and many help everyone. The first to build three landmarks wins, or whoever builds the Rocket Silo. A player with no coins takes 1 before building.
+- **Version 1 (classic), 2–4 players.** Everyone starts with a Wheat Field, a Bakery and 3 coins. Every establishment is for sale. You roll one die until you build the Radio Tower, and the first to build all four landmarks (Radio Tower, Shopping Mall, Farmers Market, Observatory) wins.
+- **Version 2, 2–5 players.** Everyone starts with 5 coins and nothing built, then plays three opening build rounds. The market shows three rows of five different cards: establishments for rolls 1–6, for rolls 7–12, and landmarks. You may roll one or two dice from the first turn. Landmarks get dearer with each one you own (for example 10 / 14 / 22). Some act once when built, others last all game, and many help everyone. The first to build three landmarks wins, or whoever builds the Launch Pad. A player with no coins takes 1 before building.
 
 In both versions taverns pay first, counter-clockwise from the roller, then tide buildings and shops, then grand buildings (then, in Version 2, ongoing landmarks). Nobody ever pays more than they have. `shared/cards.ts` holds both card tables.
 

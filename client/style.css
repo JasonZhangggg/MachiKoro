@@ -454,12 +454,12 @@ button.pp:focus-visible { outline: 3px solid color-mix(in srgb, var(--teal) 70%,
 .tooltip.show { opacity: 1; }
 .tip-owner { padding: 4px 10px 8px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 
-/* Customs House: rival picker in the bar */
+/* TV Station: rival picker in the bar */
 .rob-row { display: contents; }
 .btn.rob { display: inline-flex; align-items: center; gap: 6px; padding: 10px 12px; }
 .btn.rob .pname { max-width: 90px; }
 
-/* Trading House picker */
+/* Business Center picker */
 .swap {
   position: absolute;
   left: 50%;
